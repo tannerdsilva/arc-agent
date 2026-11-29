@@ -5637,6 +5637,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                 }
                 .wire("modelcfg-list")
                 ArcButton("Import encoded", id: "mc-share-import",
+                          component: "modelcfg-list",
                           class: ClassName(.ghostBtn, .btnSm))
                 configShareReveal()
                 configShareImportPanel()
@@ -5715,6 +5716,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                 }
                 Div(class: ClassName(.rowActionsMain, .rowActionsFlush)) {
                     ArcButton("Done", id: "mc-share-done",
+                              component: "modelcfg-list",
                               class: ClassName(.ghostBtn, .btnSm))
                 }
             }
@@ -5756,7 +5758,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     }
                     Div(class: ClassName(.rowActionsMain, .rowActionsFlush)) {
                         ArcButton("Unlock", class: .primaryBtn, type: .submit)
-                        ArcButton("Cancel", id: "mci-cancel",
+                        ArcButton("Cancel", id: "mci-cancel", component: "modelcfg-list",
                                   class: ClassName(.ghostBtn, .btnSm))
                     }
                 }
@@ -5808,7 +5810,8 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
             Text("Importing adds this as a new configuration. An existing configuration with the same name is kept; the import gets a numbered name instead.")
         }
         Div(class: ClassName(.rowActionsMain, .rowActionsFlush)) {
-            ArcButton("Add configuration", id: "mci-commit", class: .primaryBtn)
+            ArcButton("Add configuration", id: "mci-commit", component: "modelcfg-list",
+                      class: .primaryBtn)
         }
         }
     }

@@ -42,6 +42,13 @@ extension ArcWebUITestRoot {
 			// event-routing key (`upload-complete` lands here); `ws-panel` is the
 			// patch address the panel has always had. routing-only, like the dock.
 			"ws-panel|ws-drop",
+			// the config-share controls address the same handler through its
+			// registered id: their `id` is the patch address (and the `targetId`
+			// the handler switches on), while `data-component-id` is the wire the
+			// handler is registered under. a button cannot carry both roles in one
+			// attribute — the engine sends one `component` — so the divergence is
+			// the mechanism, not an accident.
+			"mc-share-import|modelcfg-list",
 			"ws-dock|workspace",
 			"ws-tree|workspace",
 		]
