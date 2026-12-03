@@ -18,7 +18,7 @@ import WebUIDesignSystem
 /// the part tokens are named through `ClassName` statics, so the enum stays the
 /// only place a token is written and no call site spells a class string.
 @StyledElement(.div)
-public struct DetailCard<Content: WebUI.View> {
+public struct DetailCard {
 	@Part(.h1, class: .detailTitle) public var title: String = ""
 	@Part(.div, class: .detailSub) public var sub: String = ""
 }

@@ -159,7 +159,7 @@ extension AppState {
                     Text("Read-only view — every kanban mutation runs through the `kanban` tool. Boards have one lane and fixed columns: Todo, Ready, Running, Blocked, Finished. Refreshes automatically.")
                 }
                 if let snapshot = _cardSnapshot, !snapshot.isEmpty {
-                    ForEach1(snapshot) { board in cardsBoardSection(board) }
+                    ForEach(snapshot) { board in cardsBoardSection(board).viewNode }
                 } else {
                     Element(.p, class: .todoSub) {
                         Text("No cards yet. Ask the agent to create one — e.g. “create a kanban card on board projects titled Ship the thing”.")
@@ -168,11 +168,6 @@ extension AppState {
             }
             .data("scroll-key", "cards-main")
         }
-    }
-
-    /// Map a view builder over an array — the house pattern (no ForEach).
-    private func ForEach1<C: Collection>(_ items: C, _ body: (C.Element) -> any WebUI.View) -> some WebUI.View {
-        Group { items.map { body($0) } }
     }
 
     private func cardsBoardSection(_ board: CardBoardSnapshot) -> any WebUI.View {
@@ -191,16 +186,16 @@ extension AppState {
         return Div(class: .taskGroup) {
             Div(class: .taskGroupHead) {
                 Text("\(board.board == CardBoard.standaloneID ? "Unboarded" : board.board) — \(board.tasks.filter { $0.status != "archived" }.count) on board · \(archived.count) completed")
-                Div { ErasedViews(tabs) }.wire("cards-tab")
+                Div { tabs }.wire("cards-tab")
             }
             if tab == "completed" {
                 if archived.isEmpty {
                     Element(.p, class: .todoSub) { Text("No completed cards yet — the dispatcher archives settled cards here.") }
                 } else {
-                    ErasedViews(archived.map { cardRow($0) })
+                    archived.map { cardRow($0) }
                 }
             } else {
-                ErasedViews([cardsLane(board)])
+                [cardsLane(board)]
             }
         }
     }
@@ -228,7 +223,7 @@ extension AppState {
                 if chips.isEmpty {
                     Span(class: .chatMeta) { Text("—") }
                 } else {
-                    ErasedViews(chips)
+                    chips
                 }
             }
         }
@@ -237,7 +232,7 @@ extension AppState {
                 Div(class: .kbLaneHead) {
                     Span(class: .kbLaneName) { Text("Lane 1") }
                 }
-                Div(class: .kbLaneCols) { ErasedViews(columns) }
+                Div(class: .kbLaneCols) { columns }
             }
         }
     }
@@ -280,28 +275,28 @@ extension AppState {
         }
         let runsBlock: [any WebUI.View] = task.runs.isEmpty ? [] : [Div(class: .taskHistCard) {
             Div(class: .taskCtrlKey) { Text("Runs") }
-            ErasedViews(runRows)
+            runRows
         }]
         let commentRows: [any WebUI.View] = task.comments.map { c in
             Div(class: .chatMeta) { Text("\(c.author): \(c.body)") }
         }
         let commentBlock: [any WebUI.View] = task.comments.isEmpty ? [] : [Div(class: .taskCtrlCard) {
             Div(class: .taskCtrlKey) { Text("Comments") }
-            ErasedViews(commentRows)
+            commentRows
         }]
         let attRows: [any WebUI.View] = task.attachments.map { a in
             Div(class: .chatMeta) { Text(a) }
         }
         let attBlock: [any WebUI.View] = task.attachments.isEmpty ? [] : [Div(class: .taskCtrlCard) {
             Div(class: .taskCtrlKey) { Text("Attachments") }
-            ErasedViews(attRows)
+            attRows
         }]
         let eventRows: [any WebUI.View] = task.events.map { e in
             Div(class: .chatMeta) { Text(e) }
         }
         let eventBlock: [any WebUI.View] = task.events.isEmpty ? [] : [Div(class: .taskCtrlCard) {
             Div(class: .taskCtrlKey) { Text("Events") }
-            ErasedViews(eventRows)
+            eventRows
         }]
         return Div(class: .taskCtrlCard) {
             Div(class: .taskCtrlHead) {

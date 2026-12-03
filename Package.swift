@@ -65,7 +65,7 @@ let package = Package(
         ),
         .package(
             url: "https://github.com/tannerdsilva/no-webui.git",
-            revision: "248c632cb4b630ef845868004255b5bc1fe25060"
+            revision: "b7ae123b32453f7eeb5950fefab78ee35a137fa0"
         ),
 		.package(path: "Plugins/ArcSidebarTabs"),
 	],

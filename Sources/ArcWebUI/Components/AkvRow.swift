@@ -3,13 +3,13 @@ import WebUI
 /// A key/value row: `.akv` wrapping `.akv-k` and `.akv-v` spans.
 ///
 /// The value can be a plain string (escaped) or a view tree.
-public struct AkvRow<Key: WebUI.View, Value: WebUI.View>: WebUI.View {
-	public let key: Key
-	public let value: Value
+public struct AkvRow: WebUI.View {
+	public let key: ViewNode
+	public let value: ViewNode
 
 	public init(
-		@ElementBuilder key: () -> Key,
-		@ElementBuilder value: () -> Value
+		@ElementBuilder key: () -> ViewNode,
+		@ElementBuilder value: () -> ViewNode
 	) {
 		self.key = key()
 		self.value = value()
@@ -30,7 +30,7 @@ public struct AkvRow<Key: WebUI.View, Value: WebUI.View>: WebUI.View {
 	}
 }
 
-extension AkvRow where Key == Text, Value == Text {
+extension AkvRow {
 	/// the plain-string row: both cells are one escaped string.
 	public init(key: String, value: String) {
 		self.init(key: { Text(key) }, value: { Text(value) })

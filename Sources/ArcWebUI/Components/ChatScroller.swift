@@ -18,17 +18,17 @@ import WebUI
 /// restores this chat's offset and a session switch never inherits another
 /// chat's. The engine ignores an empty key, so an unauthenticated render emits
 /// none.
-struct ChatScroller<Content: WebUI.View>: WebUI.View {
+struct ChatScroller: WebUI.View {
     /// the id the scroller is keyed by — `chat-scroll` in the chat panel.
     var id: String
     /// the conversation this transcript belongs to; the scroll-memory key.
     var session: String
-    let content: Content
+    let content: ViewNode
 
     init(
         id: String = "chat-scroll",
         session: String,
-        @ElementBuilder content: () -> Content
+        @ElementBuilder content: () -> ViewNode
     ) {
         self.id = id
         self.session = session

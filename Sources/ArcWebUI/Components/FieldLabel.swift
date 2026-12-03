@@ -6,11 +6,11 @@ import WebUI
 /// the element is built through `Element(.label, class:)`: the class rides the
 /// typed attribute bag and the shared serializer, not a hand-written attribute
 /// string.
-public struct FieldLabel<Content: WebUI.View>: WebUI.View {
+public struct FieldLabel: WebUI.View {
 	public let cls: ClassName
-	public let content: Content
+	public let content: ViewNode
 
-	public init(class cls: ClassName, @ElementBuilder content: () -> Content) {
+	public init(class cls: ClassName, @ElementBuilder content: () -> ViewNode) {
 		self.cls = cls
 		self.content = content()
 	}

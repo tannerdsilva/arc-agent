@@ -10,11 +10,11 @@ import WebUI
 ///
 /// the element is built through `Element(.label, [.for(target)])`: `for` is the
 /// typed `.for` attribute, escaped once at the shared serializer.
-public struct FormLabel<Content: WebUI.View>: WebUI.View {
+public struct FormLabel: WebUI.View {
 	public let target: String
-	public let content: Content
+	public let content: ViewNode
 
-	public init(for target: String, @ElementBuilder content: () -> Content) {
+	public init(for target: String, @ElementBuilder content: () -> ViewNode) {
 		self.target = target
 		self.content = content()
 	}

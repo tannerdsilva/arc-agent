@@ -4,17 +4,16 @@ import WebUI
 ///
 /// Usage: `SettingRow { "Label text" } control: { ... }`
 ///
-/// generic over the two built subtrees rather than storing `[any View]` arrays:
-/// `@ElementBuilder` folds a block of children into one view (`ErasedViews`),
-/// so the stored value is a `View` the row renders — the erased array is the
-/// shape no-webui retired.
-public struct SettingRow<Label: WebUI.View, Control: WebUI.View>: WebUI.View {
-	public let label: Label
-	public let control: Control
+/// both cells are stored as the builder's own product (`ViewNode`), so the row
+/// renders them without a second wrapper and the erased array no-webui retired
+/// has no counterpart here.
+public struct SettingRow: WebUI.View {
+	public let label: ViewNode
+	public let control: ViewNode
 
 	public init(
-		@ElementBuilder label: () -> Label,
-		@ElementBuilder control: () -> Control
+		@ElementBuilder label: () -> ViewNode,
+		@ElementBuilder control: () -> ViewNode
 	) {
 		self.label = label()
 		self.control = control()

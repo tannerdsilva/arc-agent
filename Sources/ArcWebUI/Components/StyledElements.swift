@@ -29,179 +29,179 @@ import WebUIDesignSystem
 
 /// `.detail-sub` — the sub-line under a detail card's title.
 @StyledElement(.div)
-public struct DetailSub<Content: WebUI.View> {}
+public struct DetailSub {}
 
 /// `.empty-hint` — the placeholder line an empty list shows.
 @StyledElement(.div)
-public struct EmptyHint<Content: WebUI.View> {}
+public struct EmptyHint {}
 
 /// `.panel-head` — a panel's head row, holding its title and actions.
 @StyledElement(.div)
-public struct PanelHead<Content: WebUI.View> {}
+public struct PanelHead {}
 
 /// `.set-hint` — the hint line under a setting.
 @StyledElement(.div)
-public struct SetHint<Content: WebUI.View> {}
+public struct SetHint {}
 
 /// `.panel-body` — a panel's body.
 @StyledElement(.div)
-public struct PanelBody<Content: WebUI.View> {}
+public struct PanelBody {}
 
 /// `.main-view` — the main column of a tab's page.
 @StyledElement(.div)
-public struct MainView<Content: WebUI.View> {}
+public struct MainView {}
 
 /// `.row-actions-main` — the main group of a row's actions.
 @StyledElement(.div)
-public struct RowActionsMain<Content: WebUI.View> {}
+public struct RowActionsMain {}
 
 /// `.blank` — an empty-state block.
 @StyledElement(.div)
-public struct Blank<Content: WebUI.View> {}
+public struct Blank {}
 
 /// `.dd-list` — the list a dropdown opens.
 @StyledElement(.div)
-public struct DdList<Content: WebUI.View> {}
+public struct DdList {}
 
 /// `.dd` — a dropdown's outer frame.
 @StyledElement(.div)
-public struct Dd<Content: WebUI.View> {}
+public struct Dd {}
 
 /// `.form-grid` — a form's two-column grid.
 @StyledElement(.div)
-public struct FormGrid<Content: WebUI.View> {}
+public struct FormGrid {}
 
 /// `.panel-actions` — the action group in a panel's head.
 @StyledElement(.div)
-public struct PanelActions<Content: WebUI.View> {}
+public struct PanelActions {}
 
 /// `.pl-row` — a property line: a key beside its value.
 @StyledElement(.div)
-public struct PlRow<Content: WebUI.View> {}
+public struct PlRow {}
 
 /// `.big` — a large icon block.
 @StyledElement(.div)
-public struct Big<Content: WebUI.View> {}
+public struct Big {}
 
 /// `.cat-add-actions` — the add controls beside a category title.
 @StyledElement(.div)
-public struct CatAddActions<Content: WebUI.View> {}
+public struct CatAddActions {}
 
 /// `.ctx-tooltip-line` — a line inside the context tooltip.
 @StyledElement(.div)
-public struct CtxTooltipLine<Content: WebUI.View> {}
+public struct CtxTooltipLine {}
 
 /// `.dd-empty` — the line a dropdown shows when it has no rows.
 @StyledElement(.div)
-public struct DdEmpty<Content: WebUI.View> {}
+public struct DdEmpty {}
 
 /// `.live-status` — the live status indicator.
 @StyledElement(.div)
-public struct LiveStatus<Content: WebUI.View> {}
+public struct LiveStatus {}
 
 /// `.mem-head` — a memory card's head row.
 @StyledElement(.div)
-public struct MemHead<Content: WebUI.View> {}
+public struct MemHead {}
 
 /// `.row-actions` — a row's action group.
 @StyledElement(.div)
-public struct RowActions<Content: WebUI.View> {}
+public struct RowActions {}
 
 /// `.filter-bar` — the filter bar above a list.
 @StyledElement(.div)
-public struct FilterBar<Content: WebUI.View> {}
+public struct FilterBar {}
 
 /// `.row-split` — a row split into a label and its value.
 @StyledElement(.div)
-public struct RowSplit<Content: WebUI.View> {}
+public struct RowSplit {}
 
 /// `.tc-detail` — the detail pane of a tool call.
 @StyledElement(.div)
-public struct TcDetail<Content: WebUI.View> {}
+public struct TcDetail {}
 
 /// `.tc-label` — a label on a tool call.
 @StyledElement(.div)
-public struct TcLabel<Content: WebUI.View> {}
+public struct TcLabel {}
 
 // MARK: - Span
 
 /// `.dd-row-title` — the title line inside a dropdown row.
 @StyledElement(.span)
-public struct DdRowTitle<Content: WebUI.View> {}
+public struct DdRowTitle {}
 
 /// `.dd-row-sub` — the secondary line of a dropdown row.
 @StyledElement(.span)
-public struct DdRowSub<Content: WebUI.View> {}
+public struct DdRowSub {}
 
 /// `.panel-title` — a panel's title.
 @StyledElement(.span)
-public struct PanelTitle<Content: WebUI.View> {}
+public struct PanelTitle {}
 
 /// `.mc-badge` — a small badge in a model-configuration row.
 @StyledElement(.span)
-public struct McBadge<Content: WebUI.View> {}
+public struct McBadge {}
 
 /// `.pl-k` — the key of a property line.
 @StyledElement(.span)
-public struct PlK<Content: WebUI.View> {}
+public struct PlK {}
 
 /// `.pl-v` — the value of a property line.
 @StyledElement(.span)
-public struct PlV<Content: WebUI.View> {}
+public struct PlV {}
 
 /// `.tw-caret` — the caret that opens a tree row.
 @StyledElement(.span)
-public struct TwCaret<Content: WebUI.View> {}
+public struct TwCaret {}
 
 /// `.tw-spacer` — the caret-width spacer that aligns a tree row without one.
 @StyledElement(.span)
-public struct TwSpacer<Content: WebUI.View> {}
+public struct TwSpacer {}
 
 /// `.approval-btn-label` — the label inside an approval button.
 @StyledElement(.span)
-public struct ApprovalBtnLabel<Content: WebUI.View> {}
+public struct ApprovalBtnLabel {}
 
 /// `.cat-dot` — the dot marking a category.
 @StyledElement(.span)
-public struct CatDot<Content: WebUI.View> {}
+public struct CatDot {}
 
 /// `.dd-model-main` — the main column of a dropdown's model row.
 @StyledElement(.span)
-public struct DdModelMain<Content: WebUI.View> {}
+public struct DdModelMain {}
 
 /// `.lr-name` — the name column of a list row.
 @StyledElement(.span)
-public struct LrName<Content: WebUI.View> {}
+public struct LrName {}
 
 /// `.dd-badges` — the badges on a dropdown row.
 @StyledElement(.span)
-public struct DdBadges<Content: WebUI.View> {}
+public struct DdBadges {}
 
 /// `.dd-foot-ico` — the icon on a dropdown's footer row.
 @StyledElement(.span)
-public struct DdFootIco<Content: WebUI.View> {}
+public struct DdFootIco {}
 
 /// `.dd-foot-txt` — the text on a dropdown's footer row.
 @StyledElement(.span)
-public struct DdFootTxt<Content: WebUI.View> {}
+public struct DdFootTxt {}
 
 /// `.inline-err` — an inline error line.
 @StyledElement(.span)
-public struct InlineErr<Content: WebUI.View> {}
+public struct InlineErr {}
 
 /// `.log-stat` — a statistic in the log panel.
 @StyledElement(.span)
-public struct LogStat<Content: WebUI.View> {}
+public struct LogStat {}
 
 /// `.lr-sub` — the secondary column of a list row.
 @StyledElement(.span)
-public struct LrSub<Content: WebUI.View> {}
+public struct LrSub {}
 
 // MARK: - Section
 
 /// `.set-section` — a settings section.
 @StyledElement(.section)
-public struct SetSection<Content: WebUI.View> {}
+public struct SetSection {}
 
 // MARK: - Styled elements, batch two
 //
@@ -225,210 +225,210 @@ public struct SetSection<Content: WebUI.View> {}
 
 /// `.blank-ico` — the large icon at the top of an empty state.
 @StyledElement(.div)
-public struct BlankIco<Content: WebUI.View> {}
+public struct BlankIco {}
 
 /// `.blank-sub` — the explanatory line under an empty state's title.
 @StyledElement(.div)
-public struct BlankSub<Content: WebUI.View> {}
+public struct BlankSub {}
 
 /// `.blank-title` — the title of an empty state.
 @StyledElement(.div)
-public struct BlankTitle<Content: WebUI.View> {}
+public struct BlankTitle {}
 
 /// `.cat-swatches` — the swatch strip beside a category row.
 @StyledElement(.div)
-public struct CatSwatches<Content: WebUI.View> {}
+public struct CatSwatches {}
 
 /// `.chat-inner` — the message column inside a chat's scroller.
 @StyledElement(.div)
-public struct ChatInner<Content: WebUI.View> {}
+public struct ChatInner {}
 
 /// `.chat-scroll` — the scroller around a chat's messages.
 @StyledElement(.div)
-public struct ChatScroll<Content: WebUI.View> {}
+public struct ChatScroll {}
 
 /// `.dd-foot` — a dropdown's footer row.
 @StyledElement(.div)
-public struct DdFoot<Content: WebUI.View> {}
+public struct DdFoot {}
 
 /// `.dd-note` — a note line under a dropdown or connector form.
 @StyledElement(.div)
-public struct DdNote<Content: WebUI.View> {}
+public struct DdNote {}
 
 /// `.dd-search` — the search box at the top of a dropdown.
 @StyledElement(.div)
-public struct DdSearch<Content: WebUI.View> {}
+public struct DdSearch {}
 
 /// `.detail-body` — the body of a detail card.
 @StyledElement(.div)
-public struct DetailBody<Content: WebUI.View> {}
+public struct DetailBody {}
 
 /// `.form-grid-2` — a form grid laid out in two columns.
 @StyledElement(.div, class: .formGrid2)
-public struct FormGrid2<Content: WebUI.View> {}
+public struct FormGrid2 {}
 
 /// `.form-grid-3` — a form grid laid out in three columns.
 @StyledElement(.div, class: .formGrid3)
-public struct FormGrid3<Content: WebUI.View> {}
+public struct FormGrid3 {}
 
 /// `.limit-row` — a key and its value in an interruption card.
 @StyledElement(.div)
-public struct LimitRow<Content: WebUI.View> {}
+public struct LimitRow {}
 
 /// `.main-scroll` — the scroller of a tab's main column.
 @StyledElement(.div)
-public struct MainScroll<Content: WebUI.View> {}
+public struct MainScroll {}
 
 /// `.mc-row` — a model-configuration row.
 @StyledElement(.div)
-public struct McRow<Content: WebUI.View> {}
+public struct McRow {}
 
 /// `.mem-sep` — the rule between two memory sections.
 @StyledElement(.div)
-public struct MemSep<Content: WebUI.View> {}
+public struct MemSep {}
 
 /// `.msg-body` — a message's body.
 @StyledElement(.div)
-public struct MsgBody<Content: WebUI.View> {}
+public struct MsgBody {}
 
 /// `.msg-meta` — the meta line above a message's body.
 @StyledElement(.div)
-public struct MsgMeta<Content: WebUI.View> {}
+public struct MsgMeta {}
 
 /// `.msg-attachments` — the attachment pill row on a sent user message.
 @StyledElement(.div)
-public struct MsgAttachments<Content: WebUI.View> {}
+public struct MsgAttachments {}
 
 /// `.set-row` — a row pairing a setting's label with its control.
 @StyledElement(.div)
-public struct SetRow<Content: WebUI.View> {}
+public struct SetRow {}
 
 /// `.task-ctrl-line` — a key/value line in a scheduled task's summary.
 @StyledElement(.div)
-public struct TaskCtrlLine<Content: WebUI.View> {}
+public struct TaskCtrlLine {}
 
 /// `.todo-empty` — the empty state of a todo panel.
 @StyledElement(.div)
-public struct TodoEmpty<Content: WebUI.View> {}
+public struct TodoEmpty {}
 
 /// `.todo-empty-ico` — the icon in a todo panel's empty state.
 @StyledElement(.div)
-public struct TodoEmptyIco<Content: WebUI.View> {}
+public struct TodoEmptyIco {}
 
 /// `.todo-head` — the head row of a todo panel.
 @StyledElement(.div)
-public struct TodoHead<Content: WebUI.View> {}
+public struct TodoHead {}
 
 /// `.todo-head-actions` — the action group in a todo panel's head.
 @StyledElement(.div)
-public struct TodoHeadActions<Content: WebUI.View> {}
+public struct TodoHeadActions {}
 
 /// `.todo-sub` — the sub-line under a todo panel's title.
 @StyledElement(.div)
-public struct TodoSub<Content: WebUI.View> {}
+public struct TodoSub {}
 
 /// `.tool-pills` — the row holding a message's tool-call cards.
 @StyledElement(.div)
-public struct ToolPills<Content: WebUI.View> {}
+public struct ToolPills {}
 
 /// `.wl-detail` — the body of a work-log details row.
 @StyledElement(.div)
-public struct WlDetail<Content: WebUI.View> {}
+public struct WlDetail {}
 
 /// `.ws-path` — the path line of a workspace tree row.
 @StyledElement(.div)
-public struct WsPath<Content: WebUI.View> {}
+public struct WsPath {}
 
 // MARK: - Span
 
 /// `.dd-trigger-label` — the label inside a dropdown's trigger.
 @StyledElement(.span)
-public struct DdTriggerLabel<Content: WebUI.View> {}
+public struct DdTriggerLabel {}
 
 /// `.ins-range-hint` — the parenthetical after an insights range label.
 @StyledElement(.span)
-public struct InsRangeHint<Content: WebUI.View> {}
+public struct InsRangeHint {}
 
 /// `.limit-k` — the key of a limit row.
 @StyledElement(.span)
-public struct LimitK<Content: WebUI.View> {}
+public struct LimitK {}
 
 /// `.limit-v` — the value of a limit row.
 @StyledElement(.span)
-public struct LimitV<Content: WebUI.View> {}
+public struct LimitV {}
 
 /// `.mc-model` — the model line of a model-configuration row.
 @StyledElement(.span)
-public struct McModel<Content: WebUI.View> {}
+public struct McModel {}
 
 /// `.mc-name` — the name of a model configuration.
 @StyledElement(.span)
-public struct McName<Content: WebUI.View> {}
+public struct McName {}
 
 /// `.mm-left` — the left group of a message's meta line.
 @StyledElement(.span)
-public struct MmLeft<Content: WebUI.View> {}
+public struct MmLeft {}
 
 /// `.mm-right` — the right group of a message's meta line.
 @StyledElement(.span)
-public struct MmRight<Content: WebUI.View> {}
+public struct MmRight {}
 
 /// `.mm-spacer` — the spacer that pushes a message's meta groups apart.
 @StyledElement(.span)
-public struct MmSpacer<Content: WebUI.View> {}
+public struct MmSpacer {}
 
 /// `.msg-elapsed` — the elapsed time on a live or finished turn.
 @StyledElement(.span)
-public struct MsgElapsed<Content: WebUI.View> {}
+public struct MsgElapsed {}
 
 /// `.msg-tps-inline` — the inline tokens-per-second reading on a message.
 @StyledElement(.span)
-public struct MsgTpsInline<Content: WebUI.View> {}
+public struct MsgTpsInline {}
 
 /// `.plug-chips` — the row of tool chips on a sidecar plugin card.
 @StyledElement(.span)
-public struct PlugChips<Content: WebUI.View> {}
+public struct PlugChips {}
 
 /// `.queue-in` — the feed summary on a queue entry.
 @StyledElement(.span)
-public struct QueueIn<Content: WebUI.View> {}
+public struct QueueIn {}
 
 /// `.queue-run-ico` — the icon on a queue run button.
 @StyledElement(.span)
-public struct QueueRunIco<Content: WebUI.View> {}
+public struct QueueRunIco {}
 
 /// `.req-tag` — the required marker beside a field label.
 @StyledElement(.span)
-public struct ReqTag<Content: WebUI.View> {}
+public struct ReqTag {}
 
 /// `.sess-title` — the title in a session row.
 @StyledElement(.span)
-public struct SessTitle<Content: WebUI.View> {}
+public struct SessTitle {}
 
 /// `.task-ctrl-key` — the key of a scheduled task's control line.
 @StyledElement(.span)
-public struct TaskCtrlKey<Content: WebUI.View> {}
+public struct TaskCtrlKey {}
 
 /// `.task-ctrl-val` — the value of a scheduled task's control line.
 @StyledElement(.span)
-public struct TaskCtrlVal<Content: WebUI.View> {}
+public struct TaskCtrlVal {}
 
 /// `.tc-arg` — the argument summary of a tool call.
 @StyledElement(.span)
-public struct TcArg<Content: WebUI.View> {}
+public struct TcArg {}
 
 /// `.tc-name` — the name of a tool call.
 @StyledElement(.span)
-public struct TcName<Content: WebUI.View> {}
+public struct TcName {}
 
 /// `.tw-label` — the label of a work-log row.
 @StyledElement(.span)
-public struct TwLabel<Content: WebUI.View> {}
+public struct TwLabel {}
 
 /// `.ws-ic` — the icon of a workspace tree row.
 @StyledElement(.span)
-public struct WsIc<Content: WebUI.View> {}
+public struct WsIc {}
 
 /// `.ws-name` — the name of a workspace tree row.
 @StyledElement(.span)
-public struct WsName<Content: WebUI.View> {}
+public struct WsName {}

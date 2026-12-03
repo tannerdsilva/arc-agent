@@ -19,7 +19,7 @@ import WebUI
 /// `upload-complete` on: a zone that declares that event alone swallows no
 /// click (the engine delivers only the event a component declares), which is why
 /// the composer form — which must also submit — keeps its plain modifiers.
-struct UploadZone<Content: WebUI.View>: WebUI.View {
+struct ArcUploadZone: WebUI.View {
     var id: String?
     var className: ClassName?
     /// where the file lands, as the route named it.
@@ -34,7 +34,7 @@ struct UploadZone<Content: WebUI.View>: WebUI.View {
     var component: String?
     /// the event this element declares.
     var event: HTMLEvent
-    let content: Content
+    let content: ViewNode
 
     init(
         id: String? = nil,
@@ -44,7 +44,7 @@ struct UploadZone<Content: WebUI.View>: WebUI.View {
         nameTemplate: UploadNameTemplate? = nil,
         component: String? = nil,
         event: HTMLEvent = .click,
-        @ElementBuilder content: () -> Content
+        @ElementBuilder content: () -> ViewNode
     ) {
         self.id = id
         self.className = className

@@ -24,7 +24,7 @@ import WebUIDesignSystem
 /// at ~20 call sites, so expressing the open tag through the typed bag would
 /// need a second attribute parser (the plan's one-serializer rule rejects it).
 @HTMLComponent(.text("label", unlabeled: true), .builder("views"))
-public struct ArcButton<Views: WebUI.View>: WebUI.View {
+public struct ArcButton: WebUI.View {
 
 	public enum ButtonType: String, Sendable {
 		case button = "button"

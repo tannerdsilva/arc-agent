@@ -3,10 +3,10 @@ import Foundation
 @testable import ArcWebUI
 
 /// a builder that returns a `View` and is interpolated into a `String` ships
-/// swift's debug description — `ModifiedView<…>`, including a per-process
-/// address — as page text. this bit twice during phase 5 (the main-model
-/// dropdown shipped broken for three phases because of it), so it is a rule
-/// with a test rather than a comment.
+/// swift's debug description — the arena's wrapper type, including a
+/// per-process address — as page text. this bit twice during phase 5 (the
+/// main-model dropdown shipped broken for three phases because of it), so it is
+/// a rule with a test rather than a comment.
 
 extension ArcWebUITestRoot {
 	@Suite("render boundary contract", .serialized)

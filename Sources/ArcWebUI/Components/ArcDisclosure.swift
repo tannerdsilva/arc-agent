@@ -17,7 +17,7 @@ import WebUI
 /// The pair `id` + `.behavior(Disclosure())` is what makes the open state
 /// survive a patch: the engine records `open` for every `details[data-preserve-open]`
 /// with an id before it swaps a fragment, and restores it after.
-public struct ArcDisclosure<Summary: WebUI.View, Content: WebUI.View>: WebUI.View {
+public struct ArcDisclosure: WebUI.View {
 	public let isOpen: Bool
 	/// the head's class token; `nil` leaves the summary unclassed.
 	public let summaryClass: ClassName?
@@ -32,8 +32,8 @@ public struct ArcDisclosure<Summary: WebUI.View, Content: WebUI.View>: WebUI.Vie
 	/// the head's accessible name. A summary whose visible content is a graphic
 	/// (the context ring) has no text to name it with, so the label is explicit.
 	public let summaryLabel: String?
-	public let summary: Summary
-	public let content: Content
+	public let summary: ViewNode
+	public let content: ViewNode
 
 	public init(
 		open: Bool = false,
@@ -42,8 +42,8 @@ public struct ArcDisclosure<Summary: WebUI.View, Content: WebUI.View>: WebUI.Vie
 		summaryTabIndex: Int? = nil,
 		summaryTitle: String? = nil,
 		summaryLabel: String? = nil,
-		@ElementBuilder summary: () -> Summary,
-		@ElementBuilder content: () -> Content
+		@ElementBuilder summary: () -> ViewNode,
+		@ElementBuilder content: () -> ViewNode
 	) {
 		self.isOpen = open
 		self.summaryClass = summaryClass

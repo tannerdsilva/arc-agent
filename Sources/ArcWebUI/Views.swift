@@ -181,7 +181,7 @@ extension AppState {
         Aside {
             Div(class: .iconbarTop) {
                 for id in railTabIDs() where id != "settings" {
-                    if let tab = sidebarTab(id) { ErasedViews([railButton(tab, active: id == activeTabID)]) }
+                    if let tab = sidebarTab(id) { [railButton(tab, active: id == activeTabID)] }
                 }
             }
             Div(class: .iconbarBottom) {
@@ -775,8 +775,8 @@ extension AppState {
                               openMenu: openMenu, menuSerial: openMenuSerial)
                 }
                 for bucket in bucketRows {
-                    ErasedViews([groupHTML(key: bucket.key, title: bucket.title, sessions: bucket.sessions, todos: todos,
-                                           openMenu: openMenu, menuSerial: openMenuSerial)])
+                    [groupHTML(key: bucket.key, title: bucket.title, sessions: bucket.sessions, todos: todos,
+                                           openMenu: openMenu, menuSerial: openMenuSerial)]
                 }
                 if pinned.isEmpty && bucketRows.isEmpty {
                     EmptyHint { Text(emptyMsg) }
@@ -880,11 +880,11 @@ extension AppState {
     func paletteRadios(_ field: String) -> some WebUI.View {
         CatSwatches {
             for (i, c) in AppState.palette.enumerated() {
-                ErasedViews([Input(name: field, type: .radio, value: c)
+                [Input(name: field, type: .radio, value: c)
                     .class(ClassName(.catSwatch).value)
                     .flag(.checked, when: i == 0)
                     .attribute("style", "background:\(c)")
-                    .aria(.label(c))])
+                    .aria(.label(c))]
             }
         }
     }
@@ -981,7 +981,7 @@ extension AppState {
             // contract is that a conversion changes NO bytes.
             Div(class: .sessGroupRows) {
                 for s in sessions {
-                    ErasedViews([sessionRow(s, todos: todos, openMenu: openMenu, menuSerial: menuSerial)])
+                    [sessionRow(s, todos: todos, openMenu: openMenu, menuSerial: menuSerial)]
                 }
             }
         }
@@ -1138,7 +1138,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                                         if catID == nil { WebUIIcon(.check, size: .small) }
                                     }
                                     for c in settings.chatCategories {
-                                        ErasedViews([ArcButton(id: "sm-cat-\(enc(c.id)).\(encID)", component: nil, class: ClassName(c.id == catID ? "menu-sel" : "")) {
+                                        [ArcButton(id: "sm-cat-\(enc(c.id)).\(encID)", component: nil, class: ClassName(c.id == catID ? "menu-sel" : "")) {
                                             CatDot {}
                                                 .attribute("style", "background:\(c.color)")
                                             Span {
@@ -1146,7 +1146,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                                                 if c.id == catID { WebUIIcon(.check, size: .small) }
                                             }
                                         }
-                                        .data("sid", s.id)])
+                                        .data("sid", s.id)]
                                     }
                                 }
                             }
@@ -1212,7 +1212,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
             PanelBody {
                 for cat in cats {
                     let list = groups[cat] ?? []
-                    ErasedViews([ArcDisclosure(open: true,
+                    [ArcDisclosure(open: true,
                                                summaryClass: .skillCatHead,
                                                summaryTitle: "Toggle section") {
                         Span(class: .skillCatCaret) { WebUIIcon(.chevronDown, size: .small) }
@@ -1221,7 +1221,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     } content: {
                         Div(class: .skillCatRows) {
                             for skill in list {
-                                ErasedViews([skillRowHTML(skill)])
+                                [skillRowHTML(skill)]
                             }
                         }
                         .data("component-id", "skill-list")
@@ -1229,7 +1229,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     .addClass(.skillGroup)
                     .id("skcat-\(enc(cat))")
                     .behavior(Disclosure())
-                    .data("grp-skill", cat)])
+                    .data("grp-skill", cat)]
                 }
                 if let emptyMessage {
                     EmptyHint { Text(emptyMessage) }
@@ -1273,13 +1273,13 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                 } else {
                     for p in profiles {
                         let encName = enc(p.name)
-                        ErasedViews([Div(class: ClassName("list-row\(p.name == selectedProfile ? " active" : "")")) {
+                        [Div(class: ClassName("list-row\(p.name == selectedProfile ? " active" : "")")) {
                             ArcButton(id: "pr-open-\(encName)", class: ClassName(.sessOpen, .sessOpenFlush), type: .button) {
                                 LrName { Text(p.title.isEmpty ? p.name : p.title) }
                                 LrSub { Text(p.model ?? "") }
                             }
                         }
-                        .data("component-id", "profile-list")])
+                        .data("component-id", "profile-list")]
                     }
                 }
             }
@@ -1398,7 +1398,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                                 let switchHint = disabled
                                     ? "Off with toolset \(toolset) — enable the toolset first"
                                     : (toolOff ? "Tool disabled" : "Tool enabled")
-                                ErasedViews([Div(class: ClassName("list-row\(active ? " active" : "")\(rowOff ? " tool-off" : "")")) {
+                                [Div(class: ClassName("list-row\(active ? " active" : "")\(rowOff ? " tool-off" : "")")) {
                                     ArcButton(id: "tl-open-\(encT)", class: ClassName(.sessOpen, .sessOpenFlush), type: .button) {
                                         LrName {
                                             toolIcon(t.emoji)
@@ -1451,7 +1451,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                                     return .refresh
                                 })
                                 .aria([.disabled(true)], when: rowOff)
-                                .aria([.current(.yes)], when: active)])
+                                .aria([.current(.yes)], when: active)]
                             }
                         }
                     }
@@ -1484,7 +1484,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     // exists to create/delete workspaces (user request) —
                     // a chat's workspace is chosen in the chat itself, and
                     // the file tree mirrors the active chat's workspace.
-                    ErasedViews([Div(class: ClassName(.sessOpen, .sessOpenFlush)) {
+                    [Div(class: ClassName(.sessOpen, .sessOpenFlush)) {
                         LrName { Text(entry.name) }
                         Span(class: ClassName(.lrSub, .lrSubPath)) {
                             Text(entry.path == WorkspaceEntry.defaultPath(for: "main")
@@ -1504,7 +1504,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                             }
                         }
                     }
-                    .data("component-id", "workspace-list")])
+                    .data("component-id", "workspace-list")]
                 }
             }
         }
@@ -1768,7 +1768,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
         if rows.isEmpty {
             rows.append(Div(class: .outlineEmpty) { Text("No user messages yet.") })
         }
-        return ErasedViews(rows)
+        return Group { rows }
     }
 
     func outlineEntryHTML(_ number: Int, raw: String, anchor: String) -> some WebUI.View {
@@ -2169,7 +2169,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     Div(class: ClassName(.msgBody, .interim)) { TrustedMarkup(mdBox(interim, tableEnhance: chatTableEnhance), from: .markdown) }
                 }
                 for c in calls {
-                    ErasedViews([toolCardHTML(c, result: results[c.id])])
+                    [toolCardHTML(c, result: results[c.id])]
                 }
             default:
                 // compact_worklog: one quiet, collapsible summary per turn.
@@ -2430,7 +2430,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
         Group {
             if let calls, !calls.isEmpty {
                 ToolPills {
-                    for c in calls { ErasedViews([toolCardHTML(c, result: results[c.id])]) }
+                    for c in calls { [toolCardHTML(c, result: results[c.id])] }
                 }
             }
         }
@@ -2979,7 +2979,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                 Div(class: .selectionChipsWrap) {
                     for block in pendingContexts {
                         let preview = AppState.contextPreview(block.text)
-                        ErasedViews([Article {
+                        [Article {
                             Div(class: .selectionContextAccent) {}
                                 .aria(.hidden(.yes))
                             Div(class: .selectionContextBody) {
@@ -2995,7 +2995,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                             }
                         }
                         .addClass(.selectionContextCard)
-                        .data("selection-id", block.id)])
+                        .data("selection-id", block.id)]
                     }
                 }
                 .id("composer-selection-chips")
@@ -3116,7 +3116,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                 // open latch, the token query, the row filter and the insert.
                 slashPanel()
                 Div(class: .composerToolbar) {
-                    ErasedViews(toolbar)
+                    toolbar
                 }
             }
             .data("component-id", "composer-form")
@@ -3204,11 +3204,11 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
         // typed pack nests every child's whole type into the parent's value,
         // and release-specialized construction then costs stack quadratic in
         // the depth (measured: ~347 KB at 40 levels, over the 512 KB a
-        // cooperative task gets at 50). `ErasedViews` boxes each dropdown at
-        // this boundary, so the parent stores pointers instead of the whole
+        // cooperative task gets at 50). the erased array boxes each dropdown
+        // at this boundary, so the parent stores pointers instead of the whole
         // subtree; the emitted bytes are unchanged.
         return Group {
-            ErasedViews([
+            [
                 wsDropdown(ddTrigger(id: "cb-ws-toggle", icon: .folder,
                                      label: ws.isEmpty ? "Workspace" : ws, title: "Workspace"),
                            open: open == .workspace ? serial : nil) as any WebUI.View,
@@ -3221,7 +3221,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                 thDropdown(ddTrigger(id: "cb-think-toggle", icon: .circleGauge,
                                      label: think.isEmpty ? "Off" : think.capitalized, title: "Thinking"),
                            open: open == .thinking ? serial : nil) as any WebUI.View,
-            ])
+            ]
         }
     }
 
@@ -3245,8 +3245,8 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
     /// one dropdown row. the row carries only its id: the wire dispatches on
     /// `targetId`, and the engine reports the nearest id *inside* the boundary —
     /// so the boundary lives on the popover (`dd-pop`), never on the row.
-    private func ddRow<Content: WebUI.View>(id: String, extraClass: String = "",
-                       @ElementBuilder body: () -> Content) -> some WebUI.View {
+    private func ddRow(id: String, extraClass: String = "",
+                       @ElementBuilder body: () -> ViewNode) -> some WebUI.View {
         let cls = extraClass.isEmpty ? "dd-row" : "dd-row \(extraClass)"
         return ArcButton(id: id, component: nil, class: ClassName(cls)) { body() }
     }
@@ -3879,10 +3879,10 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
     func profileSkillsPickerList(_ available: [Skill]) -> some WebUI.View {
         DdList {
             for s in available {
-                ErasedViews([ddRow(id: "pcs-pick-\(enc(s.name))") {
+                [ddRow(id: "pcs-pick-\(enc(s.name))") {
                     DdRowTitle { Text(s.name) }
                     DdRowSub { Text(s.description) }
-                }])
+                }]
             }
             if available.isEmpty {
                 DdEmpty { Text("All discovered skills are already pinned.") }
@@ -4098,7 +4098,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
     }
 
     /// the scroll container every detail main wraps its card in.
-    func mainScroll<Content: WebUI.View>(@ElementBuilder _ content: () -> Content) -> some WebUI.View {
+    func mainScroll(@ElementBuilder _ content: () -> ViewNode) -> some WebUI.View {
         MainView {
             MainScroll(id: "main-scroll") {
                 content()
@@ -4290,7 +4290,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                 EmptyHint { Text("No rules — with the policy on, every tool is still allowed.") }
             }
             for (index, rule) in policy.rules.enumerated() {
-                ErasedViews([toolPolicyRuleRow(rule, at: index, of: policy.rules.count)])
+                [toolPolicyRuleRow(rule, at: index, of: policy.rules.count)]
             }
         }
     }
@@ -4537,7 +4537,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     }
                 } else {
                     for name in names {
-                        ErasedViews([mcpRowHTML(name)])
+                        [mcpRowHTML(name)]
                     }
                     SetRow {
                         Div(class: .setLabel) {
@@ -4726,7 +4726,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
             // the two branches render different `mainScroll` content types, and
             // this function has one opaque return type — so the one-value
             // erasure is what lets both returns agree.
-            return ErasedViews([mainScroll {
+            return mainScroll {
                 Form(method: nil, id: "ws-create-form", class: ClassName(.detailCard, .wsForm)) {
                     Heading("New workspace", level: .h1, class: .detailTitle)
                     DetailSub {
@@ -4755,11 +4755,11 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     }
                 }
                 .data("component-id", "ws-create-form")
-            }])
+            }
         }
         let ws = settings.activeWorkspace
         let path = workspacePath(for: nil)
-        return ErasedViews([mainScroll {
+        return mainScroll {
             DetailCard {
                 DetailTitle("Workspaces", icon: .grid)
                 DetailSub {
@@ -4770,7 +4770,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                 AkvRow(key: "Sessions", value: "\(sessions.count)")
                 AkvRow(key: "Note", value: "All chats share one session list; switching a chat's workspace changes its working folder, not the conversation list.")
             }
-        }])
+        }
     }
 
     // MARK: Settings main
@@ -5074,7 +5074,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                                             }
                                         }
                                         for conn in connections {
-                                            ErasedViews([ddRow(id: "storage-pick-conn-\(enc(conn.id))") {
+                                            [ddRow(id: "storage-pick-conn-\(enc(conn.id))") {
                                                 DdRowTitle {
                                                     Text("\(conn.name) ")
                                                     DdBadges {
@@ -5086,7 +5086,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                                                     Text("\(conn.endpointLabel) — app \(conn.application)")
                                                     incomplete(conn)
                                                 }
-                                            }])
+                                            }]
                                         }
                                     }
                                 }
@@ -5148,7 +5148,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                         // the two button wrappers carry different modifier
                         // types, and this function's builder is already wide;
                         // one erased value is the documented shape here.
-                        ErasedViews([McRow {
+                        [McRow {
                             McName {
                                 Text("\(conn.name) ")
                                 if !effectiveFile && effectiveMedium == conn.id {
@@ -5174,7 +5174,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                                 }
                                 .wire("storage-del")
                             }
-                        }])
+                        }]
                     }
                 }
                 storageConnForm(connections: connections)
@@ -5375,7 +5375,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                             // on boot and on every press, and the sheet paints
                             // `.theme-pick-btn[aria-pressed="true"]`. There is no
                             // server-only class left to mirror.
-                            ErasedViews([ArcButton(id: "thm-\(t.key)",
+                            [ArcButton(id: "thm-\(t.key)",
                                       class: ClassName(.themePickBtn)) {
                                 Span(class: .thmPreview) {
                                     Span(class: .thmIc) { WebUIIcon(t.icon, size: .medium) }
@@ -5385,7 +5385,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                             }
                             .data("theme-choice", t.key)
                             .title(t.label)
-                            .aria(.pressed(active ? .yes : .no))])
+                            .aria(.pressed(active ? .yes : .no))]
                         }
                     }
                     // the theme grid registers its boundary in this render pass;
@@ -5442,7 +5442,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                         for entry in ArcThemeCatalog.entries {
                             let active = settings.colorScheme == entry.id
                             let accent = entry.swatch.first ?? ""
-                            ErasedViews([ArcButton(id: "scheme-\(enc(entry.id))",
+                            [ArcButton(id: "scheme-\(enc(entry.id))",
                                       class: ClassName("scheme-tile\(active ? " active" : "")")) {
                                 Span(class: .schemeDots) {
                                     for d in entry.swatch.dropFirst() {
@@ -5455,7 +5455,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                             .data("scheme-choice", entry.id)
                             .title(entry.label)
                             .aria(.pressed(active ? .yes : .no))
-                            .attribute("style", "--sw-accent:\(accent)")])
+                            .attribute("style", "--sw-accent:\(accent)")]
                         }
                     }
                     // the scheme grid registers its boundary in this render pass.
@@ -5506,7 +5506,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                             let on = !settings.hiddenSidebarTabs.contains(key)
                             // UX-13: real buttons (keyboard-operable) with a visible
                             // pressed state; the off chip is dimmed and labels itself "Hidden".
-                            ErasedViews([ArcButton(id: "st-\(enc(key))",
+                            [ArcButton(id: "st-\(enc(key))",
                                       class: ClassName("side-tab-chip\(on ? " on" : " off")")) {
                                 Span { Text(label) }
                                 if !on {
@@ -5516,7 +5516,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                             .value("st-\(enc(key))")
                             .aria(.pressed(on ? .yes : .no))
                             .data("no-restore", "")
-                            .attribute("draggable", "true")])
+                            .attribute("draggable", "true")]
                         }
                     }
                     .wire("side-tab-chips")
@@ -5652,7 +5652,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                 }
                 Div(class: .auxList) {
                     for task in AuxiliaryTask.allCases {
-                        ErasedViews([auxiliaryRow(task)])
+                        [auxiliaryRow(task)]
                     }
                 }
             }
@@ -5930,7 +5930,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                                                 }
                                             }
                                             for c in settings.modelConfigs {
-                                                ErasedViews([ddRow(id: "auxmc-\(task.key)-\(enc(c.name))") {
+                                                [ddRow(id: "auxmc-\(task.key)-\(enc(c.name))") {
                                                     DdModelMain {
                                                         DdRowTitle {
                                                             Text(c.name)
@@ -5945,7 +5945,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                                                             }
                                                         }
                                                     }
-                                                }])
+                                                }]
                                             }
                                         }
                                     }
@@ -6202,28 +6202,28 @@ extension AppState {
                 // Boards: select among the loaded BoardDocuments.
                 for doc in kanbanAgentBoards {
                     let selected = kanbanAgentDoc?.id == doc.id
-                    ErasedViews([Div(class: selected ? ClassName(.listRow, .sel) : ClassName(.listRow)) {
+                    [Div(class: selected ? ClassName(.listRow, .sel) : ClassName(.listRow)) {
                         ArcButton(id: "kba-selboard-\(enc(doc.id))", component: nil, class: .kbPcol) {
                             LrName { Text(doc.name) }
                             LrSub { Text("\(doc.roots.count) root\(doc.roots.count == 1 ? "" : "s")") }
                         }
-                    }])
+                    }]
                 }
                 if kanbanAgentBoards.isEmpty {
                     EmptyHint { Text("No boards loaded yet.") }
                 }
                 Div(class: .kbPopAnchor) {
                     ArcButton("+ New Board", id: "kba-newboard-menu", component: nil, class: .ghostBtn)
-                    Div(class: .kbPop) { ErasedViews([kanbanNewBoardForm()]) }
+                    Div(class: .kbPop) { [kanbanNewBoardForm()] }
                 }
                 if let doc = kanbanAgentDoc {
                     for root in doc.roots {
-                        ErasedViews([Div(class: .listRow) {
+                        [Div(class: .listRow) {
                             ArcButton(id: "kba-rootopen-\(enc(root.id))", component: nil, class: .kbPcol) {
                                 LrName { Text(root.title) }
                                 LrSub { Text(root.state.rawValue) }
                             }
-                        }])
+                        }]
                     }
                 }
             }
@@ -6287,10 +6287,10 @@ extension AppState {
     /// several, the lanes area scrolls.
     func kanbanLaneHTML(_ lane: KBLane, _ cols: [KBColumn], firstLaneID: String?, single: Bool) -> some WebUI.View {
         let lid = enc(lane.id)
-        return ErasedViews([Div(class: ClassName(.kbLane, single ? .kbLaneSingle : .kbLane)) {
+        return Div(class: ClassName(.kbLane, single ? .kbLaneSingle : .kbLane)) {
             Div(class: .kbLaneHead) {
                 if renamingLaneID == lane.id {
-                    ErasedViews([Form(action: "", method: nil, id: "kb-lane-ren-form", class: .catAddForm) {
+                    [Form(action: "", method: nil, id: "kb-lane-ren-form", class: .catAddForm) {
                         Input(field: "kb-lane-ren-name",
                               placeholder: "Lane name", type: .text,
                               attributes: [
@@ -6305,7 +6305,7 @@ extension AppState {
                             ArcButton("Cancel", id: "kb-lane-ren-cancel", component: nil, class: .ghostBtn)
                         }
                     }
-                    .data("component-id", "kb-lane-ren-form")])
+                    .data("component-id", "kb-lane-ren-form")]
                 } else {
                     Span(class: .kbLaneName) { Text(lane.name) }
                     ArcButton(id: "kb-renlane-\(lid)", component: nil, class: .iconMini) {
@@ -6320,10 +6320,10 @@ extension AppState {
             }
             Div(class: .kbLaneCols) {
                 for col in cols {
-                    ErasedViews([kanbanColumnHTML(col, lane: lane, isPrimary: lane.id == firstLaneID)])
+                    [kanbanColumnHTML(col, lane: lane, isPrimary: lane.id == firstLaneID)]
                 }
             }
-        }])
+        }
     }
 
     func kanbanMain() -> some WebUI.View {
@@ -6411,7 +6411,7 @@ extension AppState {
                     Div(class: .kbEmpty) { Text("No cards") }
                 } else {
                     for card in cards {
-                        ErasedViews([kanbanCardHTML(card)])
+                        [kanbanCardHTML(card)]
                     }
                 }
             }
@@ -6581,7 +6581,7 @@ extension AppState {
                                         .attribute("spellcheck", "false"))
                                     return out
                                 }
-                                ErasedViews(editors)
+                                editors
                             }
                             // A refused save (char budget, threat scan, store
                             // failure) is shown here, beside the editor, and the
@@ -6631,7 +6631,7 @@ extension AppState {
                                         Text(" to start writing.")
                                     }
                                 } else {
-                                    ErasedViews(sectionViews)
+                                    sectionViews
                                 }
                             }
                             .attribute("style", "margin-top:14px")
@@ -6758,7 +6758,7 @@ extension AppState {
                 EmptyHint { Text("No log lines yet.") }
             } else {
                 for line in shown {
-                    ErasedViews([logLineHTML(line)])
+                    [logLineHTML(line)]
                 }
             }
         }
@@ -6817,7 +6817,7 @@ extension AppState {
         // collapse tab's click is what that component id serves — so its
         // `upload-complete` is handled on `workspace` rather than a second id on
         // one element (a second component attribute would shadow the anchor).
-        UploadZone(id: "ws-dock", destination: .folder(path: ""),
+        ArcUploadZone(id: "ws-dock", destination: .folder(path: ""),
                    component: "workspace", event: .click) {
             ArcButton(id: "w-dock", component: nil,
                       class: .wsDockBtn, type: .button) {
@@ -6849,7 +6849,7 @@ extension AppState {
         // `upload-complete` as its only event — a click on the panel's own
         // background routes nowhere — and an empty destination composes the bare
         // filename, which is the workspace root the old client drop wrote to.
-        return UploadZone(id: "ws-panel", className: ClassName(.wsPanel),
+        return ArcUploadZone(id: "ws-panel", className: ClassName(.wsPanel),
                           destination: .folder(path: ""),
                           component: "ws-drop", event: .custom("upload-complete")) {
             Div(class: "panel-head ws-head") {
@@ -7021,7 +7021,7 @@ extension AppState {
             workspaceTreeCacheKey = key
         }
         return Group {
-            if let cached = workspaceTreeCacheView { ErasedViews([cached]) }
+            if let cached = workspaceTreeCacheView { [cached] }
         }
     }
 

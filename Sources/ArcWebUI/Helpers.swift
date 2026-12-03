@@ -125,24 +125,9 @@ extension WebUI.View {
     ///   what makes an open render byte-different from the previous one, so the
     ///   diff ships it even when the server rendered that popover open before
     ///   the client dismissed it (see `AppState.composerPopoverSerial`).
-    func dismissibleOpen(_ serial: Int?) -> ModifiedView<Self, AttributeContribution> {
-        guard let serial else {
-            return ModifiedView(content: self, modifier: AttributeContribution(""))
-        }
-        return ModifiedView(content: self, modifier: AttributeContribution(
-            " data-open=\"\(serial)\" data-dismiss=\"\""))
-    }
-
-    /// emit `data-focus-into="<id>"` when `id` is non-nil, and nothing otherwise
-    /// — the same contribution shape as `dismissibleOpen`, for a one-render
-    /// focus statement (the new-chat caret). Typed: the attribute text comes
-    /// from `FocusInto`, never a hand-written string.
-    func focusInto(_ id: String?) -> ModifiedView<Self, AttributeContribution> {
-        guard let id else {
-            return ModifiedView(content: self, modifier: AttributeContribution(""))
-        }
-        return ModifiedView(content: self, modifier: AttributeContribution(
-            FocusInto(id: id).attribute().attributeText))
+    consuming func dismissibleOpen(_ serial: Int?) -> ViewNode {
+        guard let serial else { return viewNode }
+        return attributes([.data(name: "open", value: "\(serial)"), .behavior(DismissStack())])
     }
 
     /// attach an `AttributeRepresentable` value (a behavior's attribute, e.g.
@@ -153,7 +138,7 @@ extension WebUI.View {
     /// writes a `data-` literal (the attribute census fails on those) and an
     /// empty value cannot become the second spelling `name=""`. this is the same
     /// text the framework's own components splice into a tag.
-    func attribute<A: AttributeRepresentable>(_ value: A) -> ModifiedView<Self, AttributeContribution> {
-        ModifiedView(content: self, modifier: AttributeContribution(value.attributeText))
+    consuming func attribute<A: AttributeRepresentable>(_ value: A) -> ViewNode {
+        attributes([.attribute(value)])
     }
 }

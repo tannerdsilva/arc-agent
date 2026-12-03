@@ -101,7 +101,7 @@ extension AppState {
             popovers.append(kbAddCardForm(colID: colID, laneID: laneID))
         }
         return Div(class: .kbTopbar) {
-            ErasedViews([
+            [
                 Span(class: .kbTopbarName) { Text(name) },
                 Div(class: .kbTopbarActions) {
                     ArcButton(id: "kba-dot", component: nil, class: .iconMini) {
@@ -114,8 +114,8 @@ extension AppState {
                     ArcButton("+ Root", id: "kba-addroot", component: nil, class: .ghostBtn)
                     ArcButton(id: "kba-settings", component: nil, class: .ghostBtn) { Text("Settings") }
                 },
-            ])
-            ErasedViews(popovers)
+            ]
+            popovers
         }
     }
 
@@ -141,18 +141,18 @@ extension AppState {
                 } else {
                     Div(class: ClassName(.kbLanes, lanes.count <= 1 ? .kbLanesSingle : .kbLanes)) {
                         for lane in lanes {
-                            ErasedViews([kbLaneRow(lane, cols, doc)])
+                            [kbLaneRow(lane, cols, doc)]
                         }
                     }
                     .data("component-id", "kanban")
                     .data("event", "click")
                 }
                 for root in doc.roots {
-                    ErasedViews([kbRootRow(root, doc: doc)])
+                    [kbRootRow(root, doc: doc)]
                 }
                 if let sheetID = kanbanAgentSheetCard,
                    let card = kanbanAgentCards.first(where: { $0.id == sheetID }) {
-                    ErasedViews([kbCardSheet(card, doc: doc)])
+                    [kbCardSheet(card, doc: doc)]
                 }
             }
             .attribute("style", "padding:0")
@@ -173,7 +173,7 @@ extension AppState {
             }
             Div(class: .kbLaneCols) {
                 for col in cols {
-                    ErasedViews([kbColumnCell(col, lane, doc)])
+                    [kbColumnCell(col, lane, doc)]
                 }
             }
         }
@@ -193,7 +193,7 @@ extension AppState {
                 Span(class: .kbColCount) { Text("\(cards.count)") }
             }
             for card in cards {
-                ErasedViews([kbCardChip(card)])
+                [kbCardChip(card)]
             }
             if !doc.roots.isEmpty {
                 ArcButton(id: "kba-addcard-\(cid)-\(lid)", component: nil, class: .ghostBtn) { Text("+ Card") }
@@ -356,7 +356,7 @@ extension AppState {
             }
             .data("component-id", "kba-col-edit-\(cid)")
             for edge in edges {
-                ErasedViews([kbEdgeRow(edge)])
+                [kbEdgeRow(edge)]
             }
             Form(action: "", method: nil, id: "kba-edge-form-\(cid)", class: .catAddForm) {
                 Input(field: "kba-edge-to", placeholder: "To column id", type: .text,
@@ -393,9 +393,9 @@ extension AppState {
                 Heading(card.goal, level: .h3).id("kba-sheet-title")
                 Paragraph("\(card.readiness.rawValue) · generation \(card.generation) · \(card.columnID)")
                 for record in card.transitionProvenance {
-                    ErasedViews([RowActions {
+                    [RowActions {
                         LrSub { Text("\(record.fromColumnID) → \(record.toColumnID) via \(record.edgeID) (\(record.decidedBy.rawValue)): \(record.reasoning)") }
-                    }])
+                    }]
                 }
                 Paragraph("Traversal counts: " + card.traversalCounts.sorted { $0.key < $1.key }
                     .map { "\($0.key): \($0.value)" }.joined(separator: ", "))
@@ -430,10 +430,10 @@ extension AppState {
             }
             if root.state == .yellow, let report = root.missingReport {
                 for attempt in report.attempts {
-                    ErasedViews([RowActions { LrSub { Text("attempt: \(attempt.whatWasTried) — \(attempt.outcome)") } }])
+                    [RowActions { LrSub { Text("attempt: \(attempt.whatWasTried) — \(attempt.outcome)") } }]
                 }
                 if let provision = report.userMustProvide.provisionLabel {
-                    ErasedViews([RowActions { LrSub { Text("needed: \(provision)") } }])
+                    [RowActions { LrSub { Text("needed: \(provision)") } }]
                 }
                 RowActions {
                     ArcButton(id: "kba-resume-\(rid)", component: nil, class: .primaryBtn) { Text("Resume") }
@@ -441,9 +441,9 @@ extension AppState {
             }
             if root.state == .green, let chain = root.evidence {
                 for entry in chain.entries {
-                    ErasedViews([RowActions {
+                    [RowActions {
                         LrSub { Text("\(entry.clause) ← \(entry.cardIDs.joined(separator: ", ")): \(entry.reasoning)") }
-                    }])
+                    }]
                 }
             }
             RowActions {
@@ -655,7 +655,7 @@ extension AppState {
         return Div(id: "kba-sheet-\(cid)", class: .modalOverlay) {
             Div(class: .modalCard) {
                 Heading("Card", level: .h3)
-                ErasedViews(rows)
+                rows
                 Div(class: .modalActions) {
                     ArcButton("Close", id: "kba-sheet-close", component: "kba-sheet-close", class: .ghostBtn)
                 }

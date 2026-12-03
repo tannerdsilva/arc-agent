@@ -466,10 +466,10 @@ extension ArcWebUITestRoot {
             await app.openModelSelect()
             let open = await app.composerHTML().markup.html
             #expect(open.contains(#"data-open=""#), "an opened popover must carry data-open")
-            #expect(open.contains(#"data-dismiss="""#), "and the disarmable membership in the same tag")
+            #expect(open.contains("data-dismiss"), "and the disarmable membership in the same tag")
             let modelTag = open.range(of: #"<div class="dd-pop dd-pop-model"[^>]*>"#, options: .regularExpression)
                 .map { String(open[$0]) } ?? ""
-            #expect(modelTag.contains("data-open=") && modelTag.contains("data-dismiss="),
+            #expect(modelTag.contains("data-open=") && modelTag.contains("data-dismiss"),
                     "both attributes must be on the popover itself, not on a wrapper")
             // one render later the latch is spent: the popover states closed, so
             // an engine-side dismissal is never re-asserted by a patch.
@@ -490,7 +490,7 @@ extension ArcWebUITestRoot {
                 ?? open.range(of: #"<div class="file-pop"[^>]*>"#, options: .regularExpression)
                     .map { String(open[$0]) } ?? ""
             #expect(filePop.contains("data-open="), "the attach popover arms like the selectors")
-            #expect(filePop.contains("data-dismiss="), "and disarms like them too")
+            #expect(filePop.contains("data-dismiss"), "and disarms like them too")
             let appStateActions = Self.appStateActions
             #expect(appStateActions.contains("func armComposerPopover(_ which: ComposerPopover)"),
                     "one latch arms every composer popover, so they are mutually exclusive by construction")

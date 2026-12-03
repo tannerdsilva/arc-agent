@@ -1,5 +1,5 @@
 {
-  "originHash" : "ca582e0d7ed7862de68af1c4241929b4f2de2f3161b14337aed3729b9ccc69d4",
+  "originHash" : "b39622e626e5a3f892ba88fcfca6c0d24e733906eae7250d055186ec4f866b44",
   "pins" : [
     {
       "identity" : "async-http-client",
@@ -42,7 +42,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/tannerdsilva/no-webui.git",
       "state" : {
-        "revision" : "248c632cb4b630ef845868004255b5bc1fe25060"
+        "revision" : "b7ae123b32453f7eeb5950fefab78ee35a137fa0"
       }
     },
     {
@@ -86,8 +86,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/tannerdsilva/rawdog.git",
       "state" : {
-        "revision" : "d8115f225b924b2e1fcd8b064a42fe2ee81fbac1",
-        "version" : "22.1.0"
+        "revision" : "b8a072de40f215411ce8db29109b66052e19a1a6",
+        "version" : "22.2.0"
       }
     },
     {
