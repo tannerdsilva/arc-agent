@@ -480,6 +480,7 @@ extension ClassName {
 	public static var seg: ClassName { ClassName(ArcClass.seg.token) }
 	public static var sel: ClassName { ClassName(ArcClass.sel.token) }
 	public static var selOpen: ClassName { ClassName(ArcClass.selOpen.token) }
+	public static var selectedTextReplyBtn: ClassName { ClassName(ArcClass.selectedTextReplyBtn.token) }
 	public static var selectionChipsWrap: ClassName { ClassName(ArcClass.selectionChipsWrap.token) }
 	public static var selectionContextAccent: ClassName { ClassName(ArcClass.selectionContextAccent.token) }
 	public static var selectionContextBody: ClassName { ClassName(ArcClass.selectionContextBody.token) }
@@ -665,6 +666,7 @@ extension ClassName {
 	public static var urgent: ClassName { ClassName(ArcClass.urgent.token) }
 	public static var user: ClassName { ClassName(ArcClass.user.token) }
 	public static var userBubble: ClassName { ClassName(ArcClass.userBubble.token) }
+	public static var visible: ClassName { ClassName(ArcClass.visible.token) }
 	public static var wlDetail: ClassName { ClassName(ArcClass.wlDetail.token) }
 	public static var worklogSummary: ClassName { ClassName(ArcClass.worklogSummary.token) }
 	public static var wsBody: ClassName { ClassName(ArcClass.wsBody.token) }

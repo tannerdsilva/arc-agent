@@ -3350,6 +3350,22 @@ public static let css: String = """
     .combo__option::after { content: attr(data-desc); display: block; margin-top: 1px;
       font-size: 12px; font-weight: 400; color: var(--muted); }
 
+    /* ── "Reply with Section" pill (no-webui 6.0.0 SelectionQuote) ── */
+    /* the engine mints this button on <body>, states `position: fixed` and
+       left/top inline, and toggles the `visible` class while a selection is
+       live; the sheet owns only the pill's appearance and its hidden state, so
+       nothing paints before the engine has a selection. tokens only: the pill
+       reads in every scheme and both modes without a literal colour. */
+    .selected-text-reply-btn { display: none; align-items: center; gap: 6px;
+      padding: 7px 13px; border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      background: var(--surface); color: var(--text);
+      box-shadow: var(--shadow);
+      font-size: 12px; font-weight: 700; line-height: 1; cursor: pointer;
+      user-select: none; white-space: nowrap; }
+    .selected-text-reply-btn.visible { display: inline-flex; }
+    .selected-text-reply-btn:hover { background: var(--surface-2); border-color: var(--accent); }
+
     /* ── Context chips (reference _renderSelectionChips parity) ── */
     .selection-chips-wrap { display: flex; flex-direction: column; gap: 8px; max-width: 100%;
       box-sizing: border-box; margin: 0 auto; padding: 8px 0 0; min-height: 0;

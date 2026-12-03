@@ -18,6 +18,14 @@ import WebUI
 /// restores this chat's offset and a session switch never inherits another
 /// chat's. The engine ignores an empty key, so an unauthenticated render emits
 /// none.
+///
+/// The scroller is also the engine's quote region (`data-selection-quote`,
+/// no-webui 6.0.0's `SelectionQuote` behavior): a selection wholly inside this
+/// element raises the framework's pill, whose click sends
+/// `{ component: "selection-context-add", event: "click", data: { payload: <selectedText> } }`
+/// — the frame `wireGroup_chat` already answers by staging a "Context N"
+/// chip. The label is the pill's text; `selection-context-add` is the component
+/// id, so the two cannot drift from the handler.
 struct ChatScroller: ArenaBackedView {
     /// the id the scroller is keyed by — `chat-scroll` in the chat panel.
     var id: String
@@ -47,6 +55,11 @@ struct ChatScroller: ArenaBackedView {
         }
         // `data-reading-keys` acts only while the region contains focus.
         attributes.append(.tabindex(0))
-        return Element(.div, attributes) { content }.viewNode
+        // the quote region is the element's own modifier: `selectionQuote`
+        // settles one typed behavior on this same open tag (the element is the
+        // root), so the attribute order above is unchanged and no wrapper node
+        // joins the shell.
+        return Element(.div, attributes) { content }
+            .selectionQuote(ComponentID("selection-context-add"), label: "Reply with Section")
     }
 }

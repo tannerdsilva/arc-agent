@@ -1661,6 +1661,127 @@ async function runInteractions() {
     && slash.submits === 0 && !slash.live;
   add('slash menu open -> filter -> insert (click, then Enter in the field)', slash.ok, slash);
 
+  // ---- 4b. selection quote (Reply with Section) ----------------------------
+  // no-webui 6.0.0's SelectionQuote behavior replaces the deleted overlay
+  // client: a non-collapsed selection wholly inside `#chat-scroll` raises the
+  // engine's pill, and its click sends
+  // `{component:"selection-context-add", event:"click", data:{payload:<text>}}`
+  // — the frame arc's existing handler turns into a "Context N" chip. Two
+  // halves are measured, because either alone can lie: the pill must APPEAR
+  // and be viewport-clamped (the engine's half), and it must be PAINTED by the
+  // sheet (the engine states only position/left/top inline; a missing rule
+  // leaves a bare UA button that still sends). A missing pill FAILS the row.
+  const quote = {};
+  await ensureProbeSession();
+  await chatView();
+  // select the first long-enough text run inside the transcript, then fire the
+  // `mouseup` the engine listens for (selectionchange alone is enough, but the
+  // pointer-up is the real path this probe mirrors).
+  const selectInScroller = `(() => {
+    const root = document.getElementById('chat-scroll');
+    if (!root) return { ok: false, why: 'no #chat-scroll' };
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let node = null;
+    while ((node = walker.nextNode())) {
+      const t = (node.nodeValue || '').trim();
+      if (t.length >= 12 && !(node.parentElement && node.parentElement.closest('input, textarea'))) break;
+      node = null;
+    }
+    if (!node) return { ok: false, why: 'no selectable text inside #chat-scroll' };
+    const range = document.createRange();
+    range.setStart(node, 0);
+    range.setEnd(node, Math.min(12, node.nodeValue.length));
+    // a pill minted by an earlier selection may still carry class "visible";
+    // clear it so "the pill appeared" is this selection's doing, not a stale class.
+    const stale = document.querySelector('.selected-text-reply-btn');
+    if (stale) stale.classList.remove('visible');
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+    return { ok: true, text: String(sel.toString()).replace(/\\s+/g, ' ').trim() };
+  })()`;
+  const pillShown = `(() => {
+    const p = document.querySelector('.selected-text-reply-btn');
+    return !!(p && p.classList.contains('visible')
+      && getComputedStyle(p).display !== 'none'
+      && p.getBoundingClientRect().width > 0);
+  })()`;
+  const readPill = `(() => {
+    const p = document.querySelector('.selected-text-reply-btn');
+    if (!p) return { present: false };
+    const cs = getComputedStyle(p);
+    const r = p.getBoundingClientRect();
+    return { present: true, visible: p.classList.contains('visible'), display: cs.display,
+      position: cs.position, borderRadius: cs.borderTopLeftRadius, borderWidth: cs.borderTopWidth,
+      background: cs.backgroundColor, label: p.textContent,
+      rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height },
+      viewport: { w: innerWidth, h: innerHeight } };
+  })()`;
+  const chipShown = `(() => {
+    const c = document.getElementById('composer-selection-chips');
+    return !!(c && /Context 1/.test(c.textContent || ''));
+  })()`;
+  const chipGone = `(() => !document.getElementById('composer-selection-chips'))()`;
+
+  quote.select = await ev(selectInScroller);
+  quote.pillVisible = await waitTrue(pillShown, 4000);
+  if (!quote.pillVisible) {
+    // one retry: a patch that lands between the selection and the pill's rAF
+    // can scroll the region, and the engine hides on any scroll — a lost
+    // measurement, not a missing behavior. A real break loses both attempts.
+    await settle(300);
+    quote.selectRetry = await ev(selectInScroller);
+    quote.pillVisible = await waitTrue(pillShown, 4000);
+  }
+  quote.pill = await ev(readPill);
+  if (quote.pill.present && quote.pill.visible) {
+    const r = quote.pill.rect;
+    const vp = quote.pill.viewport;
+    // the engine clamps left/top to an 8px gap and right to innerWidth - w - 8;
+    // it states no bottom clamp (a selection below the fold pins the pill's top,
+    // not its bottom), so bottom is not asserted.
+    quote.clamped = r.left >= 7.5 && r.top >= 7.5 && r.right <= vp.w - 7.5;
+    await ev(`document.querySelector('.selected-text-reply-btn')?.click(); true`);
+    quote.chipAttached = await waitTrue(chipShown, 6000);
+    quote.chipText = await ev(`(document.getElementById('composer-selection-chips')||{}).textContent||''`);
+    // remove the chip through its own ✕ (the block id is `ctx-1` for the first)
+    await ev(`document.getElementById('ctx-1')?.click(); true`);
+    quote.chipRemoved = await waitTrue(chipGone, 5000);
+    // re-attach: the selection was cleared by the pill's click, so select again
+    await settle(300);
+    quote.selectAgain = await ev(selectInScroller);
+    quote.pillAgain = await waitTrue(pillShown, 4000);
+    if (!quote.pillAgain) {
+      await settle(300);
+      quote.selectAgain = await ev(selectInScroller);
+      quote.pillAgain = await waitTrue(pillShown, 4000);
+    }
+    await ev(`document.querySelector('.selected-text-reply-btn')?.click(); true`);
+    quote.reattached = await waitTrue(chipShown, 6000);
+    // leave the composer as the probe found it
+    await ev(`document.getElementById('ctx-1')?.click(); true`);
+    quote.cleaned = await waitTrue(chipGone, 5000);
+  } else {
+    quote.clamped = false;
+    quote.chipAttached = false;
+    quote.chipRemoved = false;
+    quote.selectAgain = { ok: false, why: 'pill never appeared' };
+    quote.reattached = false;
+    quote.cleaned = false;
+  }
+  // the sheet's half: `inline-flex` and a visible border/background come from
+  // arc's rules — the engine set only `position`, `left`, `top` and `z-index`.
+  quote.painted = quote.pill.present && quote.pill.display === 'inline-flex'
+    && quote.pill.position === 'fixed' && quote.pill.label === 'Reply with Section'
+    && parseFloat(quote.pill.borderWidth) > 0 && quote.pill.borderRadius !== '0px'
+    && quote.pill.background !== 'rgba(0, 0, 0, 0)';
+  quote.ok = !!(quote.select && quote.select.ok && quote.pillVisible && quote.pill.present
+    && quote.pill.visible && quote.painted && quote.clamped
+    && quote.chipAttached && quote.chipRemoved
+    && quote.selectAgain && quote.selectAgain.ok && quote.pillAgain && quote.reattached && quote.cleaned);
+  add('selection quote (pill appears+clamped, chip attach -> remove -> re-attach)', quote.ok, quote);
+
   // ---- 5. delete flow incl. Undo -------------------------------------------------
   await ensureProbeSession();
   const del = {};
