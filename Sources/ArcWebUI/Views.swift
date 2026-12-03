@@ -225,7 +225,7 @@ extension AppState {
         })
         let base = ArcButton(
             id: "nav-\(tabID)",
-            class: ClassName(active ? "icon-btn active" : "icon-btn"),
+            class: ClassName(.iconBtn, .when(active, .active)),
             tabIndex: active ? 0 : -1,
             control: navigation
         ) {
@@ -255,7 +255,7 @@ extension AppState {
         let overflow = toasts.count - visible.count
         return Group {
             for t in visible {
-                Div(class: ClassName("toast \(t.kind)")) {
+                Div(class: ClassName(.toast, ClassName(t.kind))) {
                     Span(class: .toastDot) { }
                     Span { Text(t.text) }
                     if let a = t.action {
@@ -307,7 +307,7 @@ extension AppState {
                         }
                         .wire("modal")
                     }
-                    .attribute("role", "dialog")
+                    .attributes([.role(.dialog)])
                     .aria(.modal(.yes))
                     .aria(.labelledby("modal-title"))
                 }
@@ -318,7 +318,7 @@ extension AppState {
                 // on the overlay root — a fresh element whose chain carries no
                 // other modifier, so the `modalHTML()` render-stack cliff the
                 // Cancel button's typed bag works around is untouched.
-                .attribute(FocusInto(id: "modal-cancel").attribute())
+                .attributes([.attribute(FocusInto(id: "modal-cancel").attribute())])
             }
         }
     }
@@ -384,7 +384,7 @@ extension AppState {
                         guard let controller = await self.controller else { return .fragments([]) }
                         return await controller.handleChatMenuSubmit(event)
                     })
-                    .attribute("role", "dialog")
+                    .attributes([.role(.dialog)])
                     .aria(.modal(.yes))
                     .aria(.labelledby("rename-title"))
                 }
@@ -468,9 +468,8 @@ extension AppState {
                         Div(class: .ctxLabel) { Text("Color") }
                         Div(class: .ctxSwatchRow) {
                             ForEach(AppState.palette) { c in
-                                let sel = c == catColor ? " sel" : ""
                                 let hex = c.hasPrefix("#") ? String(c.dropFirst()) : c
-                                ArcButton("", id: "cm-color-\(hex)", component: nil, class: ClassName("menu-swatch\(sel)"))
+                                ArcButton("", id: "cm-color-\(hex)", component: nil, class: ClassName(.menuSwatch, .when(c == catColor, .sel)))
                                     .data("color", c)
                                     .aria(.label(c))
                                     .attribute("style", "background:\(c)")
@@ -591,7 +590,7 @@ extension AppState {
                             Text("Auto-compress at \(fmtTokens(pane.threshold)). Estimate: ~chars/4 + 60 per message; provider usage replaces it once a turn runs.")
                         }
                     }
-                    .attribute("role", "dialog")
+                    .attributes([.role(.dialog)])
                     .aria(.modal(.yes))
                     .aria(.labelledby("ctx-pane-title"))
                     .control(id: "ctxpane", perform: contextPaneBoundary)
@@ -600,7 +599,7 @@ extension AppState {
                 // and every later open, not `autofocus`'s once. Same placement
                 // as the confirm dialog: the overlay root, whose chain carries
                 // no other modifier.
-                .attribute(FocusInto(id: "ctx-pane-close").attribute())
+                .attributes([.attribute(FocusInto(id: "ctx-pane-close").attribute())])
             }
         }
     }
@@ -621,7 +620,9 @@ extension AppState {
         // carries `data-open` (2.15.0's `dismissGate`), so a closed drawer never
         // takes Escape. The sheet clears the framework's own box decoration for
         // that class so arc's `#panel` frame is unchanged.
-        return Div(class: ClassName("drawer__panel")) {
+        // `drawer__panel` is no-webui's own focus target (see below): its sheet
+        // declares the class, arc's does not, so it has no `ArcClass` case.
+        return Div(class: "drawer__panel") {
             if let plugin {
                 // plugin seam: the third-party ABI is a plain html fragment
                 // (`SidebarTab.panelHTML()`), sanitized by the kit. this Raw
@@ -832,27 +833,27 @@ extension AppState {
     /// the add (or, in manage mode, cancel) button. Chips carry `aria-pressed`
     /// because they are filters, not navigation.
     func categoryCloudHTML() -> some WebUI.View {
-        let allActive = activeCategory == "all" ? " active" : ""
-        let unActive = activeCategory == "unassigned" ? " active" : ""
+        let allActive = activeCategory == "all"
+        let unActive = activeCategory == "unassigned"
         let plusIcon = addingCategory ? WebUIIcon(.x, size: .small) : WebUIIcon(.plus, size: .small)
         return Group {
             Div(class: .catBar) {
-                ArcButton(id: "cat-all", component: nil, class: ClassName("cat-chip\(allActive)"), tabIndex: -1) {
+                ArcButton(id: "cat-all", component: nil, class: ClassName(.catChip, .when(allActive, .active)), tabIndex: -1) {
                     Text("All")
                 }
                 .aria(.pressed(activeCategory == "all" ? .yes : .no))
-                ArcButton(id: "cat-unassigned", component: nil, class: ClassName("cat-chip\(unActive)"), tabIndex: -1) {
+                ArcButton(id: "cat-unassigned", component: nil, class: ClassName(.catChip, .when(unActive, .active)), tabIndex: -1) {
                     Text("Unassigned")
                 }
                 .aria(.pressed(activeCategory == "unassigned" ? .yes : .no))
                 for cat in settings.chatCategories {
                     let cid = enc(cat.id)
-                    let active = activeCategory == cat.id ? " active" : ""
+                    let active = activeCategory == cat.id
                     if addingCategory {
                         // Manage mode: container chip with a filter button + delete ✕ as
                         // SIBLINGS (nested <button> elements would be split by the HTML
                         // parser and break the layout).
-                        Div(class: ClassName("cat-chip\(active)")) {
+                        Div(class: ClassName(.catChip, .when(active, .active))) {
                             ArcButton(id: "cat-\(cid)", component: nil, class: .catChipBtn) {
                                 CatDot {}
                                     .attribute("style", "background:\(cat.color)")
@@ -864,7 +865,7 @@ extension AppState {
                             .title("Delete category")
                         }
                     } else {
-                        ArcButton(id: "cat-\(cid)", component: nil, class: ClassName("cat-chip\(active)")) {
+                        ArcButton(id: "cat-\(cid)", component: nil, class: ClassName(.catChip, .when(active, .active))) {
                             CatDot {}
                                 .attribute("style", "background:\(cat.color)")
                             Span { Text(cat.name) }
@@ -884,7 +885,10 @@ extension AppState {
                     Input(field: "cat-name-input",
                           placeholder: "Category name", type: .text)
                         .data("component-id", "cat-name-input")
-                        .attribute("autofocus", "")
+                        // `autofocus=""`, not the bare `flag(.autofocus)` the
+                        // vocabulary also offers: the flag spelling drops the
+                        // `=""` and moves bytes the parity goldens pin.
+                        .attributes([.custom(name: "autofocus", value: "")])
                     paletteRadios("cat-color-input")
                     CatAddActions {
                         ArcButton("Add", class: .primaryBtn, type: .submit)
@@ -1023,8 +1027,8 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     menuSerial: Int = 0) -> some WebUI.View {
         let encID = enc(s.id)
         let isActiveRow = s.id == activeSessionID
-        let active = isActiveRow ? " active" : ""
-        let archived = isArchived(s.id) ? " archived" : ""
+        let isArchivedRow = isArchived(s.id)
+        let archived = isArchivedRow ? " archived" : ""
         // UX-06: the VISIBLE title stays clamped to 40 chars, but the full
         // stored title rides the row's `title` (hover), its accessible name
         // (aria-label) and a `data-full-title` the rename flow seeds from
@@ -1040,19 +1044,18 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
         // tab order, but still reachable by keyboard through the row (Enter
         // opens, Menu/Shift+F10 opens the ⋮ menu).
         let rowTab = isActiveRow ? 0 : -1
-        let rowClass = "sess-row\(active)\(archived)"
+        let rowClass = ClassName(.sessRow, .when(isActiveRow, .active), .when(isArchivedRow, .archived))
     return Group {
         if todos {
             // Minimal variant for the Todos page: chat title only — no meta,
             // no ⋮ menu, no category dot, no pin badge.
-            let row = Div(class: ClassName(rowClass)) {
+            let row = Div(class: rowClass) {
                 ArcButton(id: "s-open-\(encID)", component: nil, class: .sessOpen, tabIndex: -1) {
                     SessTitle { Text(title) }
                 }
                 .action(ChatRowAction.open(s.id))
             }
-            .attribute("tabindex", "\(rowTab)")
-            .attribute("role", "group")
+            .attributes([.tabindex(rowTab), .role(.group)])
             .title(full)
             .aria(.label(full))
             .data("full-title", full)
@@ -1082,7 +1085,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
             // dismiss stack owns Escape / the outside click.
             let menuOpen = openMenu == s.id
             let showCategories = menuOpen && rowMenuShowsCategories
-            let row = Div(class: ClassName(rowClass)) {
+            let row = Div(class: rowClass) {
                 ArcButton(id: "s-open-\(encID)", component: nil, class: .sessOpen, tabIndex: -1) {
                     SessTitle {
                         if booked {
@@ -1177,13 +1180,13 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                                     Span(class: .catPanelTitle) { Text("Move to Category") }
                                 }
                                 Div(class: .catPanelList) {
-                                    ArcButton(id: "sm-uncat-\(encID)", component: nil, class: ClassName(catID == nil ? "menu-sel" : "")) {
+                                    ArcButton(id: "sm-uncat-\(encID)", component: nil, class: catID == nil ? ClassName(.menuSel) : ClassName()) {
                                         Text("No Project")
                                         if catID == nil { WebUIIcon(.check, size: .small) }
                                     }
                                     .action(ChatMenuAction.uncategorize(s.id))
                                     for c in settings.chatCategories {
-                                        [ArcButton(id: "sm-cat-\(enc(c.id)).\(encID)", component: nil, class: ClassName(c.id == catID ? "menu-sel" : "")) {
+                                        [ArcButton(id: "sm-cat-\(enc(c.id)).\(encID)", component: nil, class: c.id == catID ? ClassName(.menuSel) : ClassName()) {
                                             CatDot {}
                                                 .attribute("style", "background:\(c.color)")
                                             Span {
@@ -1208,8 +1211,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     }
                 }
             }
-            .attribute("tabindex", "\(rowTab)")
-            .attribute("role", "group")
+            .attributes([.tabindex(rowTab), .role(.group)])
             .title(full)
             .aria(.label(full))
             .data("full-title", full)
@@ -1293,7 +1295,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
         let active = skill.name == selectedSkill
         let enabled = !skillContextDisabled().contains(skill.name)
         let name = enabled ? "Included in this chat" : "Excluded from this chat"
-        return Div(class: ClassName("skill-row\(active ? " active" : "")\(enabled ? "" : " disabled")")) {
+        return Div(class: ClassName(.skillRow, .when(active, .active), .when(!enabled, .disabled))) {
             ArcButton(id: "sk-open-\(encName)", class: ClassName(.sessOpen, .skillOpen), type: .button) {
                 Span(class: .skName) { Text(skill.name) }
                 Span(class: .skDesc) { Text(trunc(skill.description, 64)) }
@@ -1322,7 +1324,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                 } else {
                     for p in profiles {
                         let encName = enc(p.name)
-                        [Div(class: ClassName("list-row\(p.name == selectedProfile ? " active" : "")")) {
+                        [Div(class: ClassName(.listRow, .when(p.name == selectedProfile, .active))) {
                             ArcButton(class: ClassName(.sessOpen, .sessOpenFlush), type: .button) {
                                 LrName { Text(p.title.isEmpty ? p.name : p.title) }
                                 LrSub { Text(p.model ?? "") }
@@ -1451,7 +1453,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                                 let switchHint = disabled
                                     ? "Off with toolset \(toolset) — enable the toolset first"
                                     : (toolOff ? "Tool disabled" : "Tool enabled")
-                                [Div(class: ClassName("list-row\(active ? " active" : "")\(rowOff ? " tool-off" : "")")) {
+                                [Div(class: ClassName(.listRow, .when(active, .active), .when(rowOff, .toolOff))) {
                                     ArcButton(id: "tl-open-\(encT)", class: ClassName(.sessOpen, .sessOpenFlush), type: .button) {
                                         LrName {
                                             toolIcon(t.emoji)
@@ -1603,7 +1605,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
         } else {
             inner = render(chatMain())
         }
-        return Div(id: "main", class: activeTabID == "chat" ? ClassName("chat-main") : nil) {
+        return Div(id: "main", class: activeTabID == "chat" ? .chatMain : nil) {
             TrustedMarkup(inner, from: .plugin("tab-main"))
         }
     }
@@ -1651,7 +1653,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
         let title = session.map { trunc(sessionTitle($0), 60) } ?? "Chat"
         let count = session.map { $0.messages.isEmpty ? $0.messageCount : $0.messages.count } ?? 0
         let model = settings.modelConfig(named: configName)?.model ?? configName
-        let delClass = pendingDelete ? "sess-confirm" : "icon-mini danger"
+        let delClass: ClassName = pendingDelete ? .sessConfirm : ClassName(.iconMini, .danger)
         return Header(class: .chatHeader) {
             Div {
                 Div(class: .chatTitle) { Text(title) }
@@ -1690,7 +1692,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                 // whose id lacks the `regen-` prefix — which is exactly how the
                 // outline toggle beside it silently died.
                 .wire("regen")
-                ArcButton(id: "chat-del", component: "chat-del", class: ClassName(delClass)) {
+                ArcButton(id: "chat-del", component: "chat-del", class: delClass) {
                     if pendingDelete {
                         Text("Confirm?")
                     } else {
@@ -1794,7 +1796,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     .id("outline-entries")
                 }
                 .id("outline-panel")
-                .attribute("role", "navigation")
+                .attributes([.role(.navigation)])
                 .aria(.label("Conversation outline"))
                 // one layer, one contract: `data-open` (serial-valued, so an
                 // engine dismissal can be re-opened by a byte-different render)
@@ -2331,7 +2333,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                         Text(" \(trunc((p as NSString).lastPathComponent, 50))")
                     }
                 }
-                .attribute("title", p)
+                .title(p)
             }
         }
     }
@@ -2753,7 +2755,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                         Input(field: "clarify-input",
                               placeholder: "Type your response...", type: .text)
                             .data("component-id", "clarify-input")
-                            .attribute("autocomplete", "off")
+                            .attributes([.autocomplete("off")])
                         ArcButton(id: "clarify-submit", component: nil, class: .clarifySubmit, type: .submit) {
                             Text("Send")
                         }
@@ -2875,7 +2877,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
     func ctxIndicatorHTML(_ s: Session) -> some WebUI.View {
         let snap = ctxSnapshot(for: s)
         let pct = snap.contextLength > 0 ? min(100, Int((Double(snap.usedTokens) / Double(snap.contextLength) * 100).rounded())) : 0
-        let level = pct > 75 ? " ctx-high" : (pct > 50 ? " ctx-mid" : "")
+        let level: ClassName? = pct > 75 ? .ctxHigh : (pct > 50 ? .ctxMid : nil)
         let thrPct = snap.contextLength > 0 ? Int((Double(snap.threshold) / Double(snap.contextLength) * 100).rounded()) : 0
         return Group {
             if !s.messages.isEmpty {
@@ -2894,7 +2896,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     ArcDisclosure(summaryID: "ctx-chip-summary",
                                   summaryTitle: "Context window usage — click for the breakdown",
                                   summaryLabel: "Context window usage — click for the breakdown") {
-                        Span(class: ClassName("ctx-indicator\(level)")) {
+                        Span(class: ClassName(.ctxIndicator, level)) {
                             Span(class: .ctxRing) {
                                 // the ring geometry lives in ArcRing: one typed view
                                 // instead of an inline <svg> string.
@@ -2927,7 +2929,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                             }
                         }
                     }
-                    .attribute("role", "tooltip")
+                    .attributes([.role(.tooltip)])
                 }
             }
         }
@@ -2985,31 +2987,29 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
             Div(class: .comboPanel) {
                 for b in Self.slashBuiltins {
                     Div(class: .comboOption) { Text(b.name) }
-                        .attribute("role", "option")
-                        .attribute("tabindex", "-1")
-                        .attribute(RowDescription(b.arg.map { "\($0) · \(b.desc)" } ?? b.desc))
+                        .attributes([.role(.option), .tabindex(-1)])
+                        .attributes([.attribute(RowDescription(b.arg.map { "\($0) · \(b.desc)" } ?? b.desc))])
                 }
                 for skill in skills {
                     Div(class: .comboOption) { Text(skill.name) }
-                        .attribute("role", "option")
-                        .attribute("tabindex", "-1")
-                        .attribute(RowDescription(skill.description.isEmpty ? "Skill" : skill.description))
+                        .attributes([.role(.option), .tabindex(-1)])
+                        .attributes([.attribute(RowDescription(skill.description.isEmpty ? "Skill" : skill.description))])
                 }
             }
             .id("cmd-dropdown")
-            .attribute("role", "menu")
+            .attributes([.role(.menu)])
             .aria(.label("Slash commands"))
         }
-        .attribute(FilterList(source: "#composer-input", token: "/").attribute())
-        .attribute(FilterInsert(target: "composer-input").attribute())
-        .attribute(FilterTemplate(text: "/{value} ").attribute())
+        .attributes([.attribute(FilterList(source: "#composer-input", token: "/").attribute())])
+        .attributes([.attribute(FilterInsert(target: "composer-input").attribute())])
+        .attributes([.attribute(FilterTemplate(text: "/{value} ").attribute())])
     }
 
     /// `data-desc` for a slash row: the description is CONTENT the sheet paints
     /// with `.combo__option::after`, so it can never join the row's
     /// `textContent` (which `FilterInsert` writes verbatim). A typed value, not
-    /// `.attribute("data-desc", …)`: the attribute census requires the
-    /// vocabulary's escaping and spelling to own it.
+    /// a hand-built pair: the attribute census requires the vocabulary's
+    /// escaping and spelling to own it.
     struct RowDescription: AttributeRepresentable {
         static let name = "data-desc"
         let value: String
@@ -3084,7 +3084,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
         // are unchanged.
         var toolbar: [any WebUI.View] = [
             ArcButton(id: "cb-file", component: "cb-file",
-                      class: ClassName("tool-btn" + (openPopover == .file ? " on" : ""))) {
+                      class: ClassName(.toolBtn, .when(openPopover == .file, .on))) {
                 WebUIIcon(.paperclip, size: .medium)
             }
             .data("tip", "Attach a file")
@@ -3092,7 +3092,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
             // the star is the same glyph whether or not the chat is
             // bookmarked — `.on` is what shows state (legacy parity).
             ArcButton(id: "cb-bookmark", component: "cb-bookmark",
-                      class: ClassName("tool-btn" + (isBooked ? " on" : ""))) {
+                      class: ClassName(.toolBtn, .when(isBooked, .on))) {
                 WebUIIcon(.star, size: .small)
             }
             .data("tip", "Bookmark this chat")
@@ -3129,7 +3129,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
             queuedSendsHTML()
             selectionChipsHTML()
             Form(action: "", method: nil, id: "composer-form",
-                 class: ClassName("composer-bar" + (selOpen ? " sel-open" : ""))) {
+                 class: ClassName(.composerBar, .when(selOpen, .selOpen))) {
                 Div(class: .attachChips) {
                     for path in attachments {
                         Span(class: .chip) {
@@ -3162,7 +3162,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                                 WebUIIcon(.x, size: .small)
                             }
                         }
-                        .attribute("title", path)
+                        .title(path)
                     }
                 }
                 .id("attach-chips")
@@ -3183,10 +3183,10 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
             // uploader used. The template applies to EVERY file through this
             // zone, not only pastes: the route renames onto the destination, so
             // two drops of `photo.png` would silently overwrite without it.
-            .attribute(UploadDestination.attachments)
-            .attribute(UploadNameTemplate(template: "{name}-{ts}-{seq}.{ext}"))
+            .attributes([.attribute(UploadDestination.attachments)])
+            .attributes([.attribute(UploadNameTemplate(template: "{name}-{ts}-{seq}.{ext}"))])
             .data("upload-to", "/api/upload")
-            Div(class: ClassName("file-pop")) {
+            Div(class: ClassName(.filePop)) {
                 Div(class: .fpRow) {
                     Input(id: "file-path-input", placeholder: "/absolute/path/to/file", type: .text)
                         .data("component-id", "file-path-input")
@@ -3301,10 +3301,9 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
     /// one dropdown row. the row carries only its id: the wire dispatches on
     /// `targetId`, and the engine reports the nearest id *inside* the boundary —
     /// so the boundary lives on the popover (`dd-pop`), never on the row.
-    private func ddRow(id: String, extraClass: String = "",
+    private func ddRow(id: String, extraClass: ClassName? = nil,
                        @ElementBuilder body: () -> ViewNode) -> some WebUI.View {
-        let cls = extraClass.isEmpty ? "dd-row" : "dd-row \(extraClass)"
-        return ArcButton(id: id, component: nil, class: ClassName(cls)) { body() }
+        return ArcButton(id: id, component: nil, class: ClassName(.ddRow, extraClass)) { body() }
     }
 
     /// The model configuration whose values match an auxiliary override
@@ -3393,14 +3392,15 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
         }
         return Dd {
             trigger
-            Div(class: ClassName("dd-pop dd-pop-ws")) {
+            // `dd-pop-ws` is the workspace popover's hook class: no sheet rule
+            // declares it (ux-gates selects it), so `ArcClass` cannot name it.
+            Div(class: "dd-pop dd-pop-ws") {
                 DdSearch {
                     Input(id: "ws-search-input", placeholder: "Search workspaces…", type: .text)
                         .wire("ws-search-input", on: .input)
                         .data("no-restore", "")
                         .aria(.label("Search workspaces"))
-                        .attribute("spellcheck", "false")
-                        .attribute("autocomplete", "off")
+                        .attributes([.spellcheck(false), .autocomplete("off")])
                         .value(wsSelectQuery)
                     if !wsSelectQuery.isEmpty {
                         ArcButton(id: "ws-search-clear", component: "ws-search-clear", class: .ddClear) {
@@ -3450,8 +3450,8 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
             // see `disabledSkills(for:)`.
             let onCount = enabledSkillCount(for: p.name)
             let titleSuffix = p.title.isEmpty || p.title == p.name ? "" : " (\(p.title))"
-            rows.append(ddRow(id: "pp-\(enc(p.name))", extraClass: "dd-profile-row") {
-                Span(class: ClassName("dd-dot" + (on ? " on" : ""))) {}
+            rows.append(ddRow(id: "pp-\(enc(p.name))", extraClass: ClassName(.ddProfileRow)) {
+                Span(class: ClassName(.ddDot, .when(on, .on))) {}
                 Span(class: .ddProfileMain) {
                     DdRowTitle {
                         Text(p.name + titleSuffix)
@@ -3464,7 +3464,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
         }
         return Dd {
             trigger
-            Div(class: ClassName("dd-pop")) {
+            Div(class: ClassName(.ddPop)) {
                 Div(class: "dd-list dd-list-profile") {
                     rows
                 }
@@ -3496,8 +3496,8 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
             if !c.provider.isEmpty { meta.append(c.provider) }
             if !c.baseURL.isEmpty { meta.append(shortURL(c.baseURL)) }
             let sub = meta.joined(separator: " · ")
-            rows.append(ddRow(id: "mc-\(enc(c.name))", extraClass: "dd-model-row") {
-                Span(class: ClassName("dd-dot" + (sel ? " on" : ""))) {}
+            rows.append(ddRow(id: "mc-\(enc(c.name))", extraClass: ClassName(.ddModelRow)) {
+                Span(class: ClassName(.ddDot, .when(sel, .on))) {}
                 DdModelMain {
                     DdRowTitle {
                         Text(c.name)
@@ -3509,15 +3509,14 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
         }
         return Dd {
             trigger
-            Div(class: ClassName("dd-pop dd-pop-model")) {
+            Div(class: ClassName(.ddPop, .ddPopModel)) {
                 DdNote { Text("Applies to this conversation from your next message.") }
                 DdSearch {
                     Input(id: "model-search-input", placeholder: "Search models…", type: .text)
                         .wire("model-search-input", on: .input)
                         .data("no-restore", "")
                         .aria(.label("Search models"))
-                        .attribute("spellcheck", "false")
-                        .attribute("autocomplete", "off")
+                        .attributes([.spellcheck(false), .autocomplete("off")])
                         .value(modelSelectQuery)
                     if !modelSelectQuery.isEmpty {
                         ArcButton(id: "model-search-clear", component: "model-search-clear", class: .ddClear) {
@@ -3552,7 +3551,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
         }
         return Dd {
             trigger
-            Div(class: ClassName("dd-pop")) {
+            Div(class: ClassName(.ddPop)) {
                 DdList {
                     rows
                 }
@@ -4135,7 +4134,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     field
                         .aria(.invalid(true))
                         .aria(.describedby(describedBy))
-                        .attribute(FocusOnAppear().attribute())
+                        .attributes([.attribute(FocusOnAppear().attribute())])
                 } else {
                     field
                         .aria(.invalid(true))
@@ -4873,15 +4872,13 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
             Group {
                 if disabled {
                     Input(id: id, type: .number, value: "\(value)")
-                        .attribute("min", "1")
-                        .attribute("step", "1")
+                        .attributes([.min("1"), .step("1")])
                         .behavior(NumberClamp(min: 1, max: Int.max))
                         .flag(.disabled)
                         .addClass(.numInput)
                 } else {
                     Input(id: id, type: .number, value: "\(value)")
-                        .attribute("min", "1")
-                        .attribute("step", "1")
+                        .attributes([.min("1"), .step("1")])
                         .behavior(NumberClamp(min: 1, max: Int.max))
                         .addClass(.numInput)
                 }
@@ -5474,7 +5471,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                         for s in ThemeSize.allCases {
                             let active = settings.textSize == s.rawValue
                             ArcButton(id: "fsz-\(s.rawValue)",
-                                      class: ClassName("font-size-pick-btn\(active ? " active" : "")")) {
+                                      class: ClassName(.fontSizePickBtn, .when(active, .active))) {
                                 Span(class: .fszPreview) { Text("Aa") }
                                     .attribute("style", "font-size:\(s.previewPx)")
                                 Span(class: .fszLabel) { Text(s.label) }
@@ -5510,7 +5507,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                             let active = settings.colorScheme == entry.id
                             let accent = entry.swatch.first ?? ""
                             [ArcButton(id: "scheme-\(enc(entry.id))",
-                                      class: ClassName("scheme-tile\(active ? " active" : "")")) {
+                                      class: ClassName(.schemeTile, .when(active, .active))) {
                                 Span(class: .schemeDots) {
                                     for d in entry.swatch.dropFirst() {
                                         Span(class: .schemeDot) {}
@@ -5552,7 +5549,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                         for (mode, label) in actOpts {
                             let active = settings.activityDisplay == mode
                             ArcButton(label, id: "actdisp-\(mode)",
-                                      class: ClassName("bubble-opt\(active ? " active" : "")"))
+                                      class: ClassName(.bubbleOpt, .when(active, .active)))
                                 .aria(.pressed(active ? .yes : .no))
                         }
                     }
@@ -5574,7 +5571,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                             // UX-13: real buttons (keyboard-operable) with a visible
                             // pressed state; the off chip is dimmed and labels itself "Hidden".
                             [ArcButton(id: "st-\(enc(key))",
-                                      class: ClassName("side-tab-chip\(on ? " on" : " off")")) {
+                                      class: ClassName(.sideTabChip, on ? .on : .off)) {
                                 Span { Text(label) }
                                 if !on {
                                     Emphasis("Hidden").addClass(.chipHint)
@@ -5583,7 +5580,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                             .value("st-\(enc(key))")
                             .aria(.pressed(on ? .yes : .no))
                             .data("no-restore", "")
-                            .attribute("draggable", "true")]
+                            .attributes([.draggable(true)])]
                         }
                     }
                     .wire("side-tab-chips")
@@ -6496,7 +6493,7 @@ extension AppState {
                         // the form lands by patch: take the caret when nothing
                         // holds it (3.1.0 `FocusOnAppear`, the retired
                         // retired post-patch marker consumer's job).
-                        .attribute(FocusOnAppear().attribute())
+                        .attributes([.attribute(FocusOnAppear().attribute())])
                     Span { Text(addErr ?? "") }
                         .id("kb-addcard-err")
                         .addClass(.inlineErr)
@@ -6572,7 +6569,7 @@ extension AppState {
             PanelBody {
                 for it in items {
                     ArcButton(id: "mem-open-\(it.key)", component: nil,
-                              class: ClassName("mem-box\(memoryDoc == it.key ? " active" : "")")) {
+                              class: ClassName(.memBox, .when(memoryDoc == it.key, .active))) {
                         Span(class: .memGlyph) { WebUIIcon(it.icon, size: .large) }
                         Span(class: .memTxt) {
                             Span(class: .memTitle) { Text(it.title) }
@@ -6646,7 +6643,7 @@ extension AppState {
                                                         value: section, rows: 3)
                                         .addClass(.memTextarea)
                                         .data("component-id", "mem-content-\(idx)")
-                                        .attribute("spellcheck", "false"))
+                                        .attributes([.spellcheck(false)]))
                                     return out
                                 }
                                 editors
@@ -6773,7 +6770,7 @@ extension AppState {
                 Div(class: .logChips) {
                     for (lvl, label) in [("all", "All"), ("info", "Info"), ("warn", "Warn"), ("error", "Error")] {
                         let active = logFilter == lvl
-                        ArcButton(label, id: "log-filter-\(lvl)", component: nil, class: ClassName("chip-btn\(active ? " active" : "")"))
+                        ArcButton(label, id: "log-filter-\(lvl)", component: nil, class: ClassName(.chipBtn, .when(active, .active)))
                             .aria(.pressed(active ? .yes : .no))
                     }
                 }
@@ -6800,17 +6797,18 @@ extension AppState {
         }
     }
 
-    func logLevelClass(_ level: Logger.Level) -> String {
+    /// the level's declared class, for the log line's `log-line <level>` pair.
+    func logLevelClass(_ level: Logger.Level) -> ClassName {
         switch level {
-        case .error, .critical: return "lvl-err"
-        case .warning: return "lvl-warn"
-        case .info: return "lvl-info"
-        default: return "lvl-debug"
+        case .critical, .error: return .lvlErr
+        case .warning: return .lvlWarn
+        case .info: return .lvlInfo
+        default: return .lvlDebug
         }
     }
 
     func logLineHTML(_ line: LogLine) -> some WebUI.View {
-        Div(class: ClassName("log-line \(logLevelClass(line.level))")) {
+        Div(class: ClassName(.logLine, logLevelClass(line.level))) {
             Span(class: .logTime) { Text(logTime(line.time)) }
             Span(class: .logLvl) { Text(line.level.rawValue) }
             Span(class: .logMsg) { Text(line.text) }
@@ -6944,7 +6942,7 @@ extension AppState {
                         .title("Workspace options")
                         Div(id: "ws-menu", class: "chat-menu ws-menu") {
                             ArcButton(id: "w-hidden", component: nil,
-                                      class: ClassName(showHiddenFiles ? "menu-sel" : "")) {
+                                      class: showHiddenFiles ? ClassName(.menuSel) : ClassName()) {
                                 Span(class: .chk) {
                                     if showHiddenFiles {
                                         WebUIIcon(.checkSquare, size: .small)

@@ -62,10 +62,10 @@ public struct ArcSwitch: ArenaBackedView {
 			input.append(.aria([.label(ariaLabel)]))
 		}
 		if on { input.append(.flag(.checked)) }
-		return Element(.label, [.class(ClassName("switch"))]) {
+		return Element(.label, [.class(.switch)]) {
 			VoidElement(.input, input, control: control)
-			Element(.span, [.class(ClassName("track"))])
-			Element(.span, [.class(ClassName("knob"))])
+			Element(.span, [.class(.track)])
+			Element(.span, [.class(.knob)])
 		}.viewNode
 	}
 }

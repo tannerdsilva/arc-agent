@@ -91,8 +91,8 @@ extension ArcWebUITestRoot {
             // dashboard later saw a silently reset UI.
             let app = AppState(renderFixture: .init())
             let persistent = await app.surfaceToast(
-                "settings.json could not be read", kind: "error", persistent: true)
-            _ = await app.surfaceToast("transient error", kind: "error")
+                "settings.json could not be read", kind: .error, persistent: true)
+            _ = await app.surfaceToast("transient error", kind: .error)
 
             _ = await app.expireToasts(now: Date().addingTimeInterval(3600))
 

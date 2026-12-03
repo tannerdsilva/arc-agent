@@ -121,7 +121,7 @@ extension ArcWebUITestRoot {
 		@Test("the toasts fragment keeps no staged copy marker")
 		func toastsCarryNoMarker() async {
 			var fixture = AppState.RenderFixture()
-			fixture.toasts = [Toast(id: 1, text: "Conversation deleted", kind: "info")]
+			fixture.toasts = [Toast(id: 1, text: "Conversation deleted", kind: .info)]
 			let html = await AppState(renderFixture: fixture).toastsHTML().markup.html
 			#expect(!html.contains("pending-copy"),
 			        "the staged marker is gone with its consumer (A16b) — a second consumer would be a second clipboard owner")

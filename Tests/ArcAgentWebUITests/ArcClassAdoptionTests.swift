@@ -6,45 +6,31 @@ import WebUIDesignSystem
 
 // the class-vocabulary adoption ratchet.
 //
-// `ArcClass` covers every token the sheet declares, and the 952 sites whose
-// class value was a plain literal now name a case. what is left is debt of two
-// shapes, and this suite pins both so it may only shrink:
+// `ArcClass` covers every token the sheet declares, and a class value that is
+// built from state is now a case list — `ClassName(.ddPop, .when(open, .on))` —
+// rather than a string that happens to contain the right words. what is left is
+// one shape of debt, and this suite pins it so it may only shrink:
 //
-//   1. **concatenated values** — `class: ClassName("approval-card" + (cond ? " open" : ""))`.
-//      the first half is a token, the second is a state suffix; expressing it as
-//      a case list needs the conditional to move onto a `.classes(...)` chain
-//      *after* the call, which a text migration cannot place reliably.
-//   2. **interpolated values** — `class: ClassName("queue-status\(statusCls)")`,
-//      where the whole token is computed from state. these want a
-//      component-level variant axis, not a vocabulary entry (the `SpacingAxis`
-//      lesson: same concept, one name).
-//   3. **mixed values** — `"approval-card visible"`, where one token is a real
-//      case and its sibling is undeclared. the whole value has to stay a string:
-//      naming half of it would change the call shape, and the undeclared half
-//      would still render unstyled.
+//   * **a token declared by no sheet** — `insights-main`, `visible`, `btn` and
+//     their siblings. `ArcClass` cannot name them (a case without a rule fails
+//     `ArcClassAuditTests.noCaseWithoutARule`), so the site keeps a string
+//     literal; deleting the site or writing the rule is a design decision, not
+//     a migration.
 //
-// both scans below accept either reading of a class value — the bare literal
-// and the `ClassName(...)` wrapper the typed `class:` parameter made necessary —
-// because the debt is the string, not the call shape that carries it.
-//
-// and one shape that is not debt at all: the tokens `approval-title`, `btn`,
-// `insights-main`, `visible` and their siblings are declared by **no sheet**, so
-// `ArcClass` cannot name them. they render unstyled today; deleting the sites or
-// writing the rules is a design decision, not a migration.
+// the scans below read a class value as the literal at the `class:` label. a
+// value assembled from cases never matches, which is why the interpolated count
+// is the second half of the pin — an interpolated value is a string-built class
+// whatever else is true of it, and it must stay at zero.
 extension ArcWebUITestRoot {
 	@Suite("class vocabulary adoption", .serialized)
 	struct ArcClassAdoptionTests {
 
-		/// static class tokens still spelled as strings, each one either a
-		/// concatenation's first half or a token no sheet declares.
+		/// static class tokens still spelled as strings — every one of them a
+		/// token no sheet declares.
 		static let residualStaticTokens: Set<String> = [
-			// concatenation first halves — a token plus a state suffix
-			"approval-card", "chat-menu", "clarify-card", "dd-dot", "dd-list", "dd-pop",
-			"dd-pop-model", "file-pop", "main-scroll", "panel-head",
-			"tc-detail", "todo-card", "tool-btn", "composer-bar", "clarify-pill",
 			// declared by no sheet — ArcClass cannot name them
 			"approval-title", "arch-ico", "btn", "chat-menu-items", "clarify-title",
-			"ctx-swatches", "dd-list-profile", "dd-pop-ws", "insights-main",
+			"ctx-swatches", "dd-list-profile", "insights-main",
 			// `ins-more-row` rode the local `El`'s attribute tuple, so the
 			// `class:` scan never saw it; the Element migration exposed it.
 			// no sheet declares it (`HostStylesheetContractTests` pins it dead),
@@ -53,16 +39,25 @@ extension ArcWebUITestRoot {
 			"pill-other", "queue-card",
 			"queue-loop-count-label", "skill-cat-title",
 			"thinking-detail", "todo-list", "visible", "ws-head", "ws-menu", "yolo-text",
+			// the workspace popover's hook class: ux-gates selects `.dd-pop-ws`,
+			// and no sheet rule declares it (so no case can name it).
+			"dd-pop-ws",
 			// the ENGINE's drawer focus target: the framework sheet declares it,
 			// arc's does not, so `ArcClass` cannot name it (A13)
 			"drawer__panel",
+			// the multi-token popover values still carry their declared half as
+			// a case and their undeclared half as text; the scan sees both tokens.
+			"dd-pop", "chat-menu",
+			// static values whose sibling token is a case, kept whole because the
+			// class list must keep its order and its unstyled half.
+			"approval-card", "clarify-card", "clarify-pill", "dd-list",
+			"main-scroll", "panel-head", "tc-detail", "todo-card",
 		]
 
-		/// sites whose class value is interpolated (`\\(` inside the literal).
-		/// the theme card's `theme-pick-btn\(active ? " active" : "")` became
-		/// `ClassName(.themePickBtn)` when the `.active` mirror retired.
-		/// measured 22 in the merged tree.
-		static let residualInterpolatedSites = 22
+		/// sites whose class value is interpolated (`\(` inside the literal).
+		/// zero: every state-dependent class is a `ClassName.when` slot now, and
+		/// the last one (`log-line \(level)`) names its level's case.
+		static let residualInterpolatedSites = 0
 
 		static func sources() -> [(String, String)] {
 			let root = URL(fileURLWithPath: #filePath)
@@ -113,7 +108,58 @@ extension ArcWebUITestRoot {
 				}
 			}
 			#expect(count == Self.residualInterpolatedSites,
-			        "interpolated class sites: \(count), pinned \(Self.residualInterpolatedSites) — a new one is a regression, a drop means shrink the pin")
+			        "interpolated class sites: \(count), pinned \(Self.residualInterpolatedSites) — every state-dependent class is a `ClassName.when` slot")
+		}
+
+		@Test("no class name is constructed from a string literal")
+		func noStringLiteralClassNames() {
+			// the `class:` scan above only sees a literal that sits at the label.
+			// a class name built from a literal and handed to a helper would slip
+			// past it, so the constructor itself is pinned: a token comes from
+			// `ArcClass`, and a multi-token value is a `.when` list.
+			var found: [String] = []
+			for (name, text) in Self.sources() where text.contains("ClassName(\"") {
+				found.append(name)
+			}
+			#expect(found.isEmpty, """
+				class names built from a string literal — use a token or a `.when` slot:
+				\(found.sorted().joined(separator: "\n"))
+				""")
+		}
+
+		@Test("no class name is constructed from a string variable")
+		func noVariableClassNames() {
+			// `ClassName(someString)` is the literal defect one indirection out:
+			// the value was assembled somewhere the scan cannot see. the argument
+			// must be a token (`.`), another `ClassName`, or a literal (caught
+			// above); a bare identifier is a string-built class — with exactly one
+			// sanctioned pass-through, `t.kind`, whose type is `Toast.Kind`, a
+			// `CSSClass`, so the type checker already knows the vocabulary.
+			var found: [String] = []
+			for (name, text) in Self.sources() {
+				for (index, rawLine) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+					let line = rawLine.trimmingCharacters(in: .whitespaces)
+					// a comment may quote the pattern; only code counts.
+					guard !line.hasPrefix("//"), !line.hasPrefix("///") else { continue }
+					var rest = Substring(line)
+					while let start = rest.firstMatch(of: /ClassName\(/) {
+						let after = rest[start.range.upperBound...].drop(while: { $0 == " " })
+						let argument = after.prefix { $0 != ")" && $0 != "," }
+						if let first = argument.first, first.isLetter || first == "_" {
+							found.append("\(name):\(index + 1)  ClassName(\(argument))")
+						}
+						rest = after
+					}
+				}
+			}
+			#expect(found.count == 1, """
+				class names built from a string variable — name the token(s) instead:
+				\(found.joined(separator: "\n"))
+				""")
+			#expect(found.first?.contains("ClassName(t.kind)") == true, """
+				the one identifier argument must be the typed `Toast.Kind` pass-through:
+				\(found.joined(separator: "\n"))
+				""")
 		}
 
 	}

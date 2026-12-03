@@ -70,7 +70,7 @@ extension ArcWebUITestRoot {
                     "and no byte on disk")
 
             let toasts = await app.toasts
-            #expect(toasts.contains { $0.kind == "error" && $0.text.contains("not saved") },
+            #expect(toasts.contains { $0.kind == .error && $0.text.contains("not saved") },
                     "the failure is surfaced; got: \(toasts.map { $0.text })")
         }
 

@@ -387,12 +387,10 @@ extension AppState {
 
     /// Tab buttons for the Todos panel (Tasks | Run queue).
     func todosTabsHTML() -> some WebUI.View {
-        let tasksCls = todosTab == .tasks ? " todo-tab-active" : ""
-        let queueCls = todosTab == .queue ? " todo-tab-active" : ""
         return Div(class: .todoTabs) {
-            ArcButton("Tasks", component: nil, class: ClassName("todo-tab\(tasksCls)"))
+            ArcButton("Tasks", component: nil, class: ClassName(.todoTab, .when(todosTab == .tasks, .todoTabActive)))
                 .action(QueueAction.tab("tasks"))
-            ArcButton("Run queue", component: nil, class: ClassName("todo-tab\(queueCls)"))
+            ArcButton("Run queue", component: nil, class: ClassName(.todoTab, .when(todosTab == .queue, .todoTabActive)))
                 .action(QueueAction.tab("queue"))
             Span(class: .todoTabsCount) { Text("\(settings.queuePlan.count) queued") }
         }
@@ -406,12 +404,19 @@ extension AppState {
     /// checklist when the link button is open.
     func queueRowHTML(_ e: QueueEntry, index: Int, plan: [QueueEntry]) -> some WebUI.View {
         let todo = queueTodo(e)
-        let missing = todo == nil ? " missing" : ""
         let status = queueStatuses[e.id] ?? ""
-        let statusCls = status.isEmpty ? "" : " qst-" + status
+        // the queue's status vocabulary is closed (four states plus idle), so
+        // each status names its declared class instead of splicing `qst-`.
+        let statusCls: ClassName? = switch status {
+        case "queued": .qstQueued
+        case "running": .qstRunning
+        case "done": .qstDone
+        case "failed": .qstFailed
+        default: nil
+        }
         let statusText = status.isEmpty ? "" : (status == "done" ? "done" : status == "failed" ? "failed" : status)
         return Group {
-            Div(class: ClassName("queue-row\(missing)\(statusCls)")) {
+            Div(class: ClassName(.queueRow, .when(todo == nil, .missing), statusCls)) {
                 Span(class: .queueGrip) { WebUIIcon(.moreVertical, size: .small) }
                     .title("Drag to reorder")
                 Span(class: .queueIdx) { Text("\(index + 1)") }
@@ -429,14 +434,14 @@ extension AppState {
                 }
                 .title("Feed earlier task output into this task")
                 .action(QueueAction.inputs(e.id))
-                Span(class: ClassName("queue-status\(statusCls)")) { Text(statusText) }
+                Span(class: ClassName(.queueStatus, statusCls)) { Text(statusText) }
                 ArcButton(component: nil, class: ClassName(.iconMini, .danger)) {
                     WebUIIcon(.x, size: .small)
                 }
                 .title("Remove from queue")
                 .action(QueueAction.remove(e.id))
             }
-            .attribute("draggable", "true")
+            .attributes([.draggable(true)])
             .data("qid", e.id)
             // 2.6.0 reorder: the engine writes the new order as the ids of the
             // container's children, so the row's id IS the queue entry id that

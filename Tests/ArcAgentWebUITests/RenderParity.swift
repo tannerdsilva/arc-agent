@@ -755,9 +755,9 @@ extension ArcWebUITestRoot {
 	    @Test("toasts three matches golden")
 	    func toastsThreeMatchesGolden() async {
 	        let app = AppState(renderFixture: .init(toasts: [
-	            Toast(id: 1, text: "Processing", kind: "info"),
-	            Toast(id: 2, text: "Saved", kind: "success", action: ToastAction(id: "undo", label: "Undo")),
-	            Toast(id: 3, text: "Failed", kind: "error"),
+	            Toast(id: 1, text: "Processing", kind: .info),
+	            Toast(id: 2, text: "Saved", kind: .success, action: ToastAction(id: "undo", label: "Undo")),
+	            Toast(id: 3, text: "Failed", kind: .error),
 	        ]))
 	        let html = await app.toastsShell().markup.html
 	        Parity.capture(html, as: "toasts-three")
@@ -767,11 +767,11 @@ extension ArcWebUITestRoot {
 	    @Test("toasts overflow matches golden")
 	    func toastsOverflowMatchesGolden() async {
 	        let app = AppState(renderFixture: .init(toasts: [
-	            Toast(id: 1, text: "One", kind: "info"),
-	            Toast(id: 2, text: "Two", kind: "info"),
-	            Toast(id: 3, text: "Three", kind: "info"),
-	            Toast(id: 4, text: "Four", kind: "info"),
-	            Toast(id: 5, text: "Five", kind: "info"),
+	            Toast(id: 1, text: "One", kind: .info),
+	            Toast(id: 2, text: "Two", kind: .info),
+	            Toast(id: 3, text: "Three", kind: .info),
+	            Toast(id: 4, text: "Four", kind: .info),
+	            Toast(id: 5, text: "Five", kind: .info),
 	        ]))
 	        let html = await app.toastsShell().markup.html
 	        Parity.capture(html, as: "toasts-overflow")

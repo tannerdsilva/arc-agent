@@ -4,9 +4,14 @@ import Testing
 @testable import ArcWebUI
 
 extension ArcWebUITestRoot {
-    /// The attribute census: arc's web UI contributes every `aria-*`, `data-*` and
-    /// `data-webui-key` through the typed vocabulary, never through a hand-written
-    /// `.attribute("aria-…", …)` string.
+    /// The attribute census: arc's web UI contributes every attribute through the
+    /// typed vocabulary, never through a hand-written `.attribute("name", …)` string.
+    ///
+    /// The census began with the `aria-*`/`data-*` families and now polices every
+    /// non-`style` name (`role`, `tabindex`, `title`, `spellcheck`, `autocomplete`,
+    /// `min`, `step`, `draggable`, …): M6a moved the last raw pair to an
+    /// `ElementAttribute` case, so the floor is zero. `style` is out of scope until
+    /// its own slice moves it to `CSSLength`.
     ///
     /// The reason this is a test and not a convention: a hand-written attribute is a
     /// *string*, so nothing checks that the name is spelled correctly, that the value is
@@ -41,21 +46,57 @@ extension ArcWebUITestRoot {
             return found
         }
 
-        /// the web UI sources, read from disk beside this test file.
+        /// the web UI sources, read recursively from disk beside this test file.
+        ///
+        /// recursive because the census's unit is the source tree: `Components/`
+        /// is where the typed seams live, and a non-recursive scan could not see
+        /// an attribute added there.
         private static func webUISources() throws -> [(name: String, text: String)] {
             let root = URL(fileURLWithPath: #filePath)
                 .deletingLastPathComponent()   // ArcAgentWebUITests
                 .deletingLastPathComponent()   // Tests
                 .deletingLastPathComponent()   // package root
                 .appendingPathComponent("Sources/ArcWebUI")
-            let names = try FileManager.default.contentsOfDirectory(atPath: root.path)
-                .filter { $0.hasSuffix(".swift") }
-                .sorted()
-            // an empty or moved directory would make every pin below pass vacuously.
-            try #require(names.count > 10, "expected the web UI sources beside the tests, found \(names.count)")
-            return try names.map { name in
-                (name, try String(contentsOf: root.appendingPathComponent(name), encoding: .utf8))
+            guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else {
+                Issue.record("expected the web UI sources beside the tests at \(root.path)")
+                return []
             }
+            let prefix = root.path + "/"
+            var files: [(name: String, text: String)] = []
+            for case let url as URL in walker where url.pathExtension == "swift" {
+                let name = url.path.replacingOccurrences(of: prefix, with: "")
+                files.append((name, try String(contentsOf: url, encoding: .utf8)))
+            }
+            // an empty or moved directory would make every pin below pass vacuously.
+            try #require(files.count > 10, "expected the web UI sources beside the tests, found \(files.count)")
+            return files.sorted { $0.name < $1.name }
+        }
+
+        /// one violation per non-style raw attribute, as `file:line  .attribute("name"`.
+        ///
+        /// the unit is the *constructor call*, not the key: `.attribute("title", p)`
+        /// and `.attribute("tabindex", "\(row)")` are both the untyped path, whatever
+        /// the name. `style` is the one survivor — it has no `ElementAttribute` case
+        /// yet and moves to `CSSLength` in its own slice.
+        static func nonStyleRawAttributes(in files: [(name: String, text: String)]) -> [String] {
+            var found: [String] = []
+            for file in files {
+                for (index, line) in file.text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+                    let trimmed = line.trimmingCharacters(in: .whitespaces)
+                    // a comment may quote the pattern; only code counts.
+                    guard !trimmed.hasPrefix("//"), !trimmed.hasPrefix("///") else { continue }
+                    var rest = Substring(trimmed)
+                    while let start = rest.range(of: ".attribute(\"") {
+                        let after = rest[start.upperBound...]
+                        let name = after.prefix { $0 != "\"" }
+                        if name != "style" {
+                            found.append("\(file.name):\(index + 1)  .attribute(\"\(name)\"")
+                        }
+                        rest = after
+                    }
+                }
+            }
+            return found
         }
 
         @Test("no hand-written aria-* attribute survives in the web UI")
@@ -102,6 +143,37 @@ extension ArcWebUITestRoot {
             #expect(text.contains(".aria("), "no typed aria call site remains")
             #expect(text.contains(".data("), "no typed data call site remains")
             #expect(text.contains(".webuiKey("), "no typed webuiKey call site remains")
+        }
+
+        @Test("no non-style attribute is written as a raw pair")
+        func noRawNonStyleAttribute() throws {
+            // the M6a floor: every name in the vocabulary — role, tabindex,
+            // title, spellcheck, autocomplete, min, step, draggable — has an
+            // `ElementAttribute` case, and a hand-written pair is the spelling
+            // the type already owns. an empty floor is the only passing number.
+            let offenders = Self.nonStyleRawAttributes(in: try Self.webUISources())
+            #expect(offenders.isEmpty, """
+                the raw `.attribute("name", value)` path is retired for every name but `style` — \
+                each one has an `ElementAttribute` case:
+                \(offenders.joined(separator: "\n"))
+                """)
+        }
+
+        @Test("the raw-attribute census fires on a planted defect")
+        func rawAttributeCensusFires() {
+            // the floor is worthless if it cannot see the construct it forbids,
+            // or if it mistakes `style` (not yet migrated) for a violation.
+            let planted: [(name: String, text: String)] = [
+                (name: "Planted.swift", text: #"        .attribute("role", "dialog")"#),
+                (name: "Planted.swift", text: #"        .attribute("tabindex", "\(row)")"#),
+                (name: "Clean.swift", text: #"        .attributes([.role(.dialog)])"#),
+                (name: "Clean.swift", text: #"        .attribute("style", "margin-top:6px")"#),
+                (name: "Comment.swift", text: #"        // .attribute("role", "dialog") is the old spelling"#),
+            ]
+            let found = Self.nonStyleRawAttributes(in: planted)
+            #expect(found.count == 2, "expected the two real sites only, got: \(found)")
+            #expect(found.contains { $0.contains("role") })
+            #expect(found.contains { $0.contains("tabindex") })
         }
     }
 }

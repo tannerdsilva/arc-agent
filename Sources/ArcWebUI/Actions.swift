@@ -958,7 +958,7 @@ extension AppState {
                     // cannot stack.
                     let text = "Fixed context (~\(scaffold) tokens) exceeds the auto-compression limit (\(limit)) — compressing what it can; shrink the profile's toolset/system prompt or raise its context window"
                     if !toasts.contains(where: { $0.text == text }) {
-                        _ = surfaceToast(text, kind: "error", persistent: true)
+                        _ = surfaceToast(text, kind: .error, persistent: true)
                         await pusher(toastFragments())
                     }
                     applyLive(event)
@@ -967,7 +967,7 @@ extension AppState {
                     // the misconfiguration outlives the turn until fixed.
                     let text = "Max output tokens (\(maxTokens)) meets or exceeds the context window (\(window)) — the output reservation inverts the compression limit; set maxOutputTokens below the context window"
                     if !toasts.contains(where: { $0.text == text }) {
-                        _ = surfaceToast(text, kind: "error", persistent: true)
+                        _ = surfaceToast(text, kind: .error, persistent: true)
                         await pusher(toastFragments())
                     }
                     applyLive(event)

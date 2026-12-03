@@ -695,9 +695,16 @@ enum ApprovalChoice {
 /// submits free-form text.
 
 struct Toast: Identifiable {
+    /// the toast's tone. `info` is the unstyled default — no sheet rule declares
+    /// `.toast.info`, but the class is emitted, so it is a declared token of the
+    /// toast's own vocabulary rather than a typo.
+    enum Kind: String, Sendable, CSSClass {
+        case info, success, error
+    }
+
     let id: Int
     let text: String
-    let kind: String   // info | success | error
+    let kind: Kind
     /// An optional action button riding the toast (UX-06: "Conversation
     /// deleted" carries Undo). Wired through the `toast-dismiss` boundary as
     /// `ta-<action.id>-<toast.id>`.
@@ -712,7 +719,7 @@ struct Toast: Identifiable {
     /// and are cleared only when the condition does.
     let persistent: Bool
 
-    init(id: Int, text: String, kind: String = "info", action: ToastAction? = nil,
+    init(id: Int, text: String, kind: Kind = .info, action: ToastAction? = nil,
          persistent: Bool = false) {
         self.id = id
         self.text = text
@@ -2008,7 +2015,7 @@ actor AppState {
         if let failure = settingsLoadFailure {
             surfaceToast(
                 "settings.json could not be read — changes will not be saved until it is fixed: \(failure)",
-                kind: "error",
+                kind: .error,
                 // the file stays broken until someone fixes it, so the warning
                 // must outlive the 10s bubble: it is the only surface a user
                 // who opens the dashboard hours later will ever see.
@@ -2775,7 +2782,7 @@ actor AppState {
         // a render fixture owns no file: its edits stay in memory.
         guard settingsStore != nil else { return }
         if let failure = Self.persist(settings) {
-            _ = surfaceToast("Settings were not saved: \(failure)", kind: "error")
+            _ = surfaceToast("Settings were not saved: \(failure)", kind: .error)
         }
     }
 
@@ -2816,11 +2823,14 @@ actor AppState {
     // MARK: Toasts
 
     func toast(_ text: String, kind: String = "info") -> Toast {
+        // the entry point keeps its string spelling (call sites pass "error" /
+        // "success" / "info"); the emitted class is the typed `Toast.Kind`.
+        let tone = Toast.Kind(rawValue: kind) ?? .info
         toastSeq += 1
-        let t = Toast(id: toastSeq, text: text, kind: kind)
+        let t = Toast(id: toastSeq, text: text, kind: tone)
         // Only errors are surfaced as toasts (user preference): routine
         // confirmations are quiet, errors appear as a red bubble at the top.
-        guard kind == "error" else { return t }
+        guard tone == .error else { return t }
         toasts.append(t)
         if toasts.count > 4 { toasts.removeFirst(toasts.count - 4) }
         return t
@@ -2830,7 +2840,7 @@ actor AppState {
     /// which stays error-only by user preference. Used where feedback IS the
     /// feature and must appear, not vanish.
     @discardableResult
-    func surfaceToast(_ text: String, kind: String = "info", action: ToastAction? = nil,
+    func surfaceToast(_ text: String, kind: Toast.Kind = .info, action: ToastAction? = nil,
                       persistent: Bool = false) -> Toast {
         toastSeq += 1
         let t = Toast(id: toastSeq, text: text, kind: kind, action: action, persistent: persistent)

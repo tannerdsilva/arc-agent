@@ -175,11 +175,11 @@ extension ArcWebUITestRoot {
 				),
 				(
 					Div { Text("x") }.classes(.setRow, .active).markup.html,
-					Div { Text("x") }.classes(ClassName("set-row"), ClassName("active")).markup.html
+					Div { Text("x") }.classes("set-row", "active").markup.html
 				),
 				(
 					Div { Text("x") }.addClass(.setRow).markup.html,
-					Div { Text("x") }.addClass(ClassName("set-row")).markup.html
+					Div { Text("x") }.addClass("set-row").markup.html
 				),
 			]
 			for (index, pair) in pairs.enumerated() where pair.0 != pair.1 {

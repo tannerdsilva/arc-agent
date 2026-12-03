@@ -432,7 +432,7 @@ extension AppState {
                 }
                 .wire("kba-sheet")
             }
-            .attribute("role", "dialog")
+            .attributes([.role(.dialog)])
             .aria(.modal(.yes))
         }
     }
@@ -681,7 +681,7 @@ extension AppState {
                     ArcButton("Close", id: "kba-sheet-close", component: "kba-sheet-close", class: .ghostBtn)
                 }
             }
-            .attribute("role", "dialog")
+            .attributes([.role(.dialog)])
             .wire("kba-sheet")
         }
     }

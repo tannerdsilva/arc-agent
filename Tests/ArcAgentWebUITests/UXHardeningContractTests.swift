@@ -283,11 +283,11 @@ extension ArcWebUITestRoot {
             // so the pin reads rendered bytes, not Views.swift text.
             var capFixture = AppState.RenderFixture()
             capFixture.toasts = [
-                Toast(id: 1, text: "One", kind: "info"),
-                Toast(id: 2, text: "Two", kind: "info"),
-                Toast(id: 3, text: "Three", kind: "info"),
-                Toast(id: 4, text: "Four", kind: "info"),
-                Toast(id: 5, text: "Five", kind: "info"),
+                Toast(id: 1, text: "One", kind: .info),
+                Toast(id: 2, text: "Two", kind: .info),
+                Toast(id: 3, text: "Three", kind: .info),
+                Toast(id: 4, text: "Four", kind: .info),
+                Toast(id: 5, text: "Five", kind: .info),
             ]
             let capApp = AppState(renderFixture: capFixture)
             let capRendered = await capApp.toastsHTML().markup.html
@@ -595,7 +595,7 @@ extension ArcWebUITestRoot {
         @Test("feedback toasts must be surfaceable; toasts may carry actions")
         func deleteHasUndoToast() async {
             let appState = Self.appState
-            #expect(appState.contains("func surfaceToast(_ text: String, kind: String = \"info\", action: ToastAction? = nil,"),
+            #expect(appState.contains("func surfaceToast(_ text: String, kind: Toast.Kind = .info, action: ToastAction? = nil,"),
                     "routine toasts stay quiet by preference — feedback toasts must be surfaced explicitly")
             #expect(appState.contains("let action: ToastAction?"), "Toast must be able to carry an action")
             // Re-based onto rendered output: the typed builder emits
@@ -604,7 +604,7 @@ extension ArcWebUITestRoot {
             var undoFixture = AppState.RenderFixture()
             undoFixture.publicOrigin = "http://127.0.0.1:8890"
             undoFixture.toasts = [
-                Toast(id: 2, text: "Saved", kind: "success",
+                Toast(id: 2, text: "Saved", kind: .success,
                       action: ToastAction(id: "undo-delete", label: "Undo")),
             ]
             let undoApp = AppState(renderFixture: undoFixture)
@@ -654,7 +654,7 @@ extension ArcWebUITestRoot {
             // The generic toast-action rendering survives (other actions may
             // return); only the delete usage is banned.
             var plainFixture = AppState.RenderFixture()
-            plainFixture.toasts = [Toast(id: 3, text: "Conversation deleted.", kind: "info")]
+            plainFixture.toasts = [Toast(id: 3, text: "Conversation deleted.", kind: .info)]
             let plain = await AppState(renderFixture: plainFixture).toastsHTML().markup.html
             #expect(plain.contains("Conversation deleted."))
             #expect(!plain.contains("ta-undo-delete"),
@@ -1453,7 +1453,7 @@ extension ArcWebUITestRoot {
                     "the CONFIGURED micro-caps section header is gone (UX-20)")
             // One row per model: state dot on the left, name in normal case +
             // check when selected, a secondary line with model/provider.
-            #expect(views.contains("extraClass: \"dd-model-row\""),
+            #expect(views.contains("extraClass: ClassName(.ddModelRow)"),
                     "model rows must carry the row layout class")
             let composer = await RenderedMarkup.composerWithModels()
             #expect(composer.range(of: #"<button [^>]*class="dd-row dd-model-row"[^>]*>"#, options: .regularExpression) != nil,

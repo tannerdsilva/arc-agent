@@ -262,7 +262,7 @@ enum SidebarTabIconRenderer {
                 WebUIIconCustom(name: name, body: body, size: size)
             case .emoji(let glyph):
                 Span(class: .railEmoji) { Text(glyph) }
-                    .attribute("role", "img")
+                    .attributes([.role(.img)])
                     .aria(.hidden(.yes))
             }
         }

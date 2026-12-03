@@ -976,7 +976,7 @@ extension AppState {
         var rows: [any WebUI.View] = []
         for t in items {
             rows.append(
-                Div(class: ClassName(t.done ? "todo-row done" : "todo-row")) {
+                Div(class: ClassName(.todoRow, .when(t.done, .done))) {
                     ArcButton(component: nil, class: .todoCheck) {
                         WebUIIcon(.check, size: .small)
                     }
@@ -1188,8 +1188,7 @@ extension AppState {
                 Div(class: .taskSearch) {
                     Input(field: "task-search", placeholder: "Filter jobs by name or prompt…")
                         .wire("task-search", on: .input)
-                        .attribute("spellcheck", "false")
-                        .attribute("autocomplete", "off")
+                        .attributes([.spellcheck(false), .autocomplete("off")])
                 }
                 // groups always render; an empty group is just its header —
                 // no filler body.
@@ -1201,10 +1200,10 @@ extension AppState {
     /// one scheduled job as a chat-list row. internal (not private) so the
     /// parity harness can pin it in isolation.
     func taskRowHTML(_ j: CronJob) -> some WebUI.View {
-        let active = j.id == tasksSelectedID ? " active" : ""
-        let running = runningCronJobs.contains(j.id) ? " task-running" : ""
+        let active = j.id == tasksSelectedID
+        let running = runningCronJobs.contains(j.id)
         let status = taskStatusLabel(j)
-        return ArcButton(id: "task-open-\(j.id)", component: nil, class: ClassName("task-row\(active)\(running)")) {
+        return ArcButton(id: "task-open-\(j.id)", component: nil, class: ClassName(.taskRow, .when(active, .active), .when(running, .taskRunning))) {
             Span(class: .taskRi) {
                 Span(class: .taskRname) { Text(j.name) }
             }

@@ -224,7 +224,7 @@ enum RenderedMarkup {
     private static func seededFixture() -> AppState.RenderFixture {
         var fixture = AppState.RenderFixture()
         fixture.toasts = [
-            Toast(id: 1, text: "Conversation deleted", kind: "info",
+            Toast(id: 1, text: "Conversation deleted", kind: .info,
                   action: ToastAction(id: "undo-1", label: "Undo")),
         ]
         fixture.pendingConfirm = ConfirmRequest(
