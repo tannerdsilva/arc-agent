@@ -1,4 +1,5 @@
 import Foundation
+import Logging
 
 /// The danger level of a command or action.
 public enum DangerLevel: Int, Sendable, Comparable, Codable {
@@ -202,6 +203,11 @@ public actor ApprovalManager {
     /// manual-mode request resolves to ``ApprovalResult/requiresReview``.
     private var presenter: ApprovalPresenter?
 
+    /// Fail-closed smart denials are operator-visible: a command that did not
+    /// run because the classifier was missing or unreachable must leave a
+    /// trace, not read as an ordinary denial.
+    private let logger = Logger(label: "com.arc-agent.approval")
+
     /// Create an approval manager.
     ///
     /// - Parameters:
@@ -293,31 +299,44 @@ public actor ApprovalManager {
         case .manual:
             return await detectDangerLevel(command) >= .dangerous
         case .smart:
-            // arc parity: hardline (critical) patterns are always caught
-            // by the built-in detector — a permissive classifier can never
-            // wave through a fork bomb or `rm -rf /`. Below critical the
-            // classifier arbitrates; anything it deems suspicious or worse
-            // goes to the user (reference: ESCALATE → prompt).
-            if await detectDangerLevel(command) >= .critical {
+            // arc parity: hardline (critical) patterns are always caught by
+            // the built-in detector — a permissive classifier can never wave
+            // through a fork bomb or `rm -rf /`. Below that, the classifier
+            // arbitrates a *flagged* command (anything the 77-pattern layer
+            // considers dangerous); an unflagged command is approved without a
+            // classifier call, exactly as `requestApproval` resolves it, so the
+            // gate and the policy can never disagree. The classifier is never
+            // allowed to be more permissive than the regex layer: a nil verdict
+            // (offline aux) still routes to `requestApproval`, which fails
+            // closed.
+            let level = await detectDangerLevel(command)
+            if level >= .critical {
                 return true
             }
+            guard level >= .dangerous else { return false }
             return await smartLevel(command) >= .suspicious
         }
     }
 
     /// Request approval for a command.
     ///
-    /// With a presenter registered the human decision is awaited; `alwaysAllow`
-    /// and `allowSession` decisions update the manager's own state (and fire
-    /// the persistence sink) before resolving to `.approved`. Without a
-    /// presenter the historic results are returned unchanged.
+    /// The precedence is the ratified §2.5 state machine, in this order:
     ///
-    /// Layer 1 (hardline) is checked first and denies **unconditionally** —
-    /// no presenter is consulted and no approval card is rendered, in any
-    /// mode. Layer 2 findings route through the mode: `.off` passes them
-    /// (YOLO), `.manual` prompts every flagged command, `.smart` arbitrates
-    /// via the classifier. Unflagged commands resolve to `.approved` in
-    /// every mode — they never reach a presenter.
+    /// 1. **Hardline** (`HardlineBlocker`) — unconditional `.denied`, above
+    ///    every mode, allowlist, session pre-approval and cron policy.
+    /// 2. **Always-allowed** (the persisted allowlist, exact trimmed match).
+    /// 3. **Session pre-approval** ("Allow session") — dies with the session
+    ///    and the process.
+    /// 4. **Cron policy** — binary `deny`/`smart`, never a prompt.
+    /// 5. **Mode** — `.off` approves; `.manual` prompts a presenter for
+    ///    flagged commands; `.smart` **never prompts**: unflagged commands are
+    ///    approved, flagged ones are arbitrated by the classifier, and a
+    ///    suspicious-or-worse verdict — or no verdict at all — fails closed
+    ///    with a diagnostic (``denialReason(sessionKey:)``).
+    ///
+    /// With a presenter registered in `.manual`, the human decision is awaited;
+    /// `alwaysAllow` and `allowSession` update the manager's own state (and
+    /// fire the persistence sink) before resolving to `.approved`.
     ///
     /// - Parameters:
     ///   - command: The command to approve.
@@ -330,19 +349,31 @@ public actor ApprovalManager {
         sessionKey: String,
         isCronSession: Bool = false
     ) async -> ApprovalResult {
-        // Layer 1 — hardline: unconditional denial, above every mode and
-        // allowlist. A human pressing "approve" cannot override it — and
-        // neither can a cron policy.
+        // A fresh request clears the previous verdict's diagnostic: a stale
+        // reason must never explain a later, unrelated denial.
+        var state = sessionStates[sessionKey] ?? SessionApprovalState()
+        state.lastDenialReason = nil
+        sessionStates[sessionKey] = state
+
+        // 1. Layer 1 — hardline: unconditional denial, above every mode,
+        // allowlist, session pre-approval and cron policy. A human pressing
+        // "approve" cannot override it.
         if HardlineBlocker.detect(command) != nil {
             return .denied
         }
+        // 2. The persisted allowlist (exact, trimmed command).
         if alwaysAllowed.contains(command.trimmingCharacters(in: .whitespacesAndNewlines)) {
+            return .approved
+        }
+        // 3. "Allow session": the rest of this session's approvals are already
+        // granted. Hardline was denied above, so this can never wave one through.
+        if sessionStates[sessionKey]?.isPreApproved == true {
             return .approved
         }
         // Layer 2/3 — was the command flagged at all? Unflagged commands are
         // never promptable, in any mode.
         let flagged = await detectDangerLevel(command) >= .dangerous
-        // Cron sessions (unattended turns): the mode is the cron policy,
+        // 4. Cron sessions (unattended turns): the mode is the cron policy,
         // not the interactive one. `.manual` is simply unreachable — a
         // presenter would hang a job that nobody is watching.
         if isCronSession {
@@ -354,6 +385,7 @@ public actor ApprovalManager {
             if level >= .suspicious { return .denied }
             return .approved
         }
+        // 5. The interactive mode.
         switch mode {
         case .off:
             // YOLO: flagged commands pass without prompting (hardline was
@@ -370,24 +402,27 @@ public actor ApprovalManager {
             )
             return await resolve(decision, command: command, sessionKey: sessionKey)
         case .smart:
-            // arc parity: critical/hardline is always denied before the
-            // classifier is consulted. In smart mode the aux classifier
-            // arbitrates EVERY command (not just regex-flagged ones) —
-            // pinned by the ApprovalSmartTests contract. Suspicious and
-            // dangerous both escalate to the user (reference: ESCALATE →
-            // prompt, DENY still prompts interactively).
-            let level = await smartLevel(command)
-            if level >= .critical {
-                return .denied
+            // Smart mode NEVER prompts: a prompt in this mode is the defect
+            // it exists to remove. Unflagged commands are approved outright
+            // (and cost no classifier call); flagged ones are the classifier's
+            // to judge, and anything short of a clear `safe` fails closed.
+            guard flagged else { return .approved }
+            guard let classifier else {
+                return denyClosed(
+                    sessionKey: sessionKey,
+                    reason: "smart approval is on but no `approval` classifier is wired "
+                        + "(set one in Preferences → Auxiliary models, or switch to manual approval)")
             }
-            if level >= .suspicious {
-                guard let presenter else { return .requiresReview }
-                let decision = await presenter(
-                    ApprovalRequest(command: command, description: description, sessionKey: sessionKey)
-                )
-                return await resolve(decision, command: command, sessionKey: sessionKey)
+            guard let verdict = await classifier(command) else {
+                return denyClosed(
+                    sessionKey: sessionKey,
+                    reason: "smart approval is on but the `approval` classifier is unreachable; "
+                        + "refusing the command rather than guessing")
             }
-            return .approved
+            if verdict == .safe { return .approved }
+            return denyClosed(
+                sessionKey: sessionKey,
+                reason: "the `approval` classifier rated this command \(verdict) in smart mode")
         }
     }
 
@@ -397,6 +432,17 @@ public actor ApprovalManager {
     /// nil when the denial came from a presenter decision or the classifier.
     public func hardlineDenial(command: String) -> String? {
         HardlineBlocker.detect(command)
+    }
+
+    /// The diagnostic behind the last ``ApprovalResult/denied`` in a session,
+    /// nil when the last verdict was an approval or a plain presenter denial.
+    ///
+    /// Exists for the fail-closed smart path: when the `approval` classifier is
+    /// absent or unreachable there is no human to ask and no verdict to trust,
+    /// so the denial is accompanied by a reason the caller can surface to the
+    /// model (and the operator) instead of a bare "blocked".
+    public func denialReason(sessionKey: String) -> String? {
+        sessionStates[sessionKey]?.lastDenialReason
     }
 
     /// Apply a presenter's decision to manager state (always-allow and
@@ -420,6 +466,17 @@ public actor ApprovalManager {
         }
     }
 
+    /// Fail closed: deny, record the diagnostic for the caller to surface, and
+    /// log it. Smart mode has no human to fall back to, so "no verdict" and
+    /// "risky verdict" resolve the same way — the command does not run.
+    private func denyClosed(sessionKey: String, reason: String) -> ApprovalResult {
+        var state = sessionStates[sessionKey] ?? SessionApprovalState()
+        state.lastDenialReason = reason
+        sessionStates[sessionKey] = state
+        logger.warning("smart approval denied (fail-closed): \(reason)")
+        return .denied
+    }
+
     /// Smart-mode risk level: LLM classifier first, regex detector as the
     /// fallback (classifier nil, or the call failed).
     private func smartLevel(_ command: String) async -> DangerLevel {
@@ -440,6 +497,9 @@ struct SessionApprovalState: Sendable {
     var approvalCount: Int = 0
     /// Whether the session has been pre-approved.
     var isPreApproved: Bool = false
+    /// Why the last request in this session was denied, when the denial carried
+    /// a diagnostic (the fail-closed smart path). Cleared by the next request.
+    var lastDenialReason: String? = nil
 }
 
 // MARK: - Dangerous Command Detection (three-layer pipeline)

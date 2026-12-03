@@ -599,9 +599,9 @@ extension ArcWebUITestRoot {
 	    func phase4FlyoutApproval() async {
 	        var fixture = AppState.RenderFixture()
 	        fixture.activeSessionID = "sess-a"
-	        fixture.pendingApproval = PendingApproval(
+	        fixture.pendingApprovals = ["sess-a": PendingApproval(
 	            command: "rm -rf /tmp/build", description: "Delete the build directory",
-	            sessionID: "sess-a", continuation: AsyncStream<Bool>.makeStream().continuation)
+	            sessionID: "sess-a", continuation: AsyncStream<ApprovalChoice>.makeStream().continuation)]
 	        let app = AppState(renderFixture: fixture)
 	        let html = await app.composerFlyoutHTML().markup.html
 	        Parity.capture(html, as: "flyout-approval")
@@ -614,12 +614,12 @@ extension ArcWebUITestRoot {
 	        fixture.activeSessionID = "sess-a"
 	        // a FIXED past expiry: the countdown then floors at "1s" and
 	        // `data-expires` is a constant, so the golden cannot drift with the clock.
-	        fixture.pendingClarify = PendingClarify(
+	        fixture.pendingClarifies = ["sess-a": PendingClarify(
 	            question: "Which environment should I deploy to?",
 	            choices: ["staging", "production"],
 	            sessionID: "sess-a",
 	            continuation: AsyncStream<String>.makeStream().continuation,
-	            expiresAt: Date(timeIntervalSince1970: 1_700_000_000))
+	            expiresAt: Date(timeIntervalSince1970: 1_700_000_000))]
 	        let app = AppState(renderFixture: fixture)
 	        let html = await app.composerFlyoutHTML().markup.html
 	        Parity.capture(html, as: "flyout-clarify")

@@ -50,12 +50,15 @@ extension ArcWebUITestRoot {
 		/// kanban `+ Column` / `+ Row` popover's four classes went with it; T6's
 		/// per-tool row added `tool-off`; D1's SelectionQuote pill added
 		/// `selected-text-reply-btn` and its `visible` state, both minted by the
-		/// engine and therefore never emitted by arc's own markup).
+		/// engine and therefore never emitted by arc's own markup; D2's
+		/// waiting-approval indicator added `needs-approval` (row ring),
+		/// `sess-badge`/`-dot`/`-label` (the row badge) and `rail-dot` (the Chat
+		/// rail icon's waiting dot).
 		///
 		/// this literal is not the guard by itself: `sheetStillMatchesTheMeasurement`
 		/// re-counts the live sheet, so a sheet edit fails there with the difference
 		/// rather than quietly redefining what the enum was built from.
-		static let declaredTokenCount = 679
+		static let declaredTokenCount = 684
 
 		// MARK: - both directions
 

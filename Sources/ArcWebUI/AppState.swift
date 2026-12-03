@@ -670,7 +670,9 @@ struct PendingApproval {
     let command: String
     let description: String
     let sessionID: String
-    let continuation: AsyncStream<Bool>.Continuation
+    /// The answer the card yields: the CHOICE, not a Bool, so "Allow session"
+    /// and "Always allow" survive the trip to the approval manager.
+    let continuation: AsyncStream<ApprovalChoice>.Continuation
 }
 
 /// arc-parity clarification request: the agent's `clarify` tool is waiting
@@ -1298,10 +1300,19 @@ actor AppState {
     /// times out (the user did not answer within 120 s). The agent then
     /// proceeds on its own judgment — the "smart mode" fallback.
     static let clarifyTimeoutText = "The user did not provide a response within the time limit. Use your best judgement to make the choice and proceed."
-    /// Pending user clarification (agent's `clarify` tool waiting for an answer).
-    var pendingClarify: PendingClarify?
-    /// Timer task that fires `finishClarifyTimeout` when the 120 s deadline passes.
-    var clarifyTimerTask: Task<Void, Never>?
+    /// The fail-closed answer when smart pick-a-path is on but the `clarify`
+    /// auxiliary model cannot be reached. It names the setting, so the agent
+    /// (and the operator reading the transcript) knows why no human was asked.
+    static let smartClarifyUnavailableText = "smart pick-a-path is on but the `clarify` auxiliary model is unreachable — no user was asked. Choose the most reasonable option and proceed, and say which one you chose."
+    /// Pending user clarifications, one per session (F17: a second chat's
+    /// question must not overwrite the first's).
+    var pendingClarifies: [String: PendingClarify] = [:]
+    /// Per-session 120 s deadline tasks, so one chat's timer cannot cancel
+    /// another's.
+    var clarifyTimerTasks: [String: Task<Void, Never>] = [:]
+    /// Scripted smart pick-a-path chooser: the seam render fixtures and tests
+    /// use instead of an HTTP stack. nil = the real `clarify` aux client.
+    var clarifyChooser: (@Sendable (String, [String]) async -> String?)? = nil
 
     // MARK: Run queue (Todos panel tab state)
     var todosTab: TodosTab = .tasks
@@ -1316,8 +1327,13 @@ actor AppState {
     /// Set by the Stop button; the run engine honors it between entries/passes
     /// (or before a parallel group starts). Running prompts are left alone.
     var queueCancelRequested = false
-    /// Currently awaiting user approval (rendered as a card in chat).
-    var pendingApproval: PendingApproval?
+    /// Currently awaiting user approval, one per session (F17: a second chat's
+    /// card must not overwrite the first's — the overwritten turn would hang
+    /// until it was stopped).
+    var pendingApprovals: [String: PendingApproval] = [:]
+    /// Whether any chat is waiting on an approval click — the Chat rail icon's
+    /// dot and the session list's highlight read this.
+    var hasPendingApproval: Bool { !pendingApprovals.isEmpty }
     /// Guards fire-and-forget title generation so only one runs at a time.
     var isTitleGenRunning = false
     /// The `~/.arc/config.json` as loaded from disk (no env overrides), the
@@ -1574,8 +1590,10 @@ actor AppState {
         var renameSessionID: String? = nil
         /// the composer flyout is only visible while something is armed; these
         /// seams are the only way to pin its four states from a render test.
-        var pendingApproval: PendingApproval? = nil
-        var pendingClarify: PendingClarify? = nil
+        var pendingApprovals: [String: PendingApproval] = [:]
+        var pendingClarifies: [String: PendingClarify] = [:]
+        /// Scripted smart pick-a-path chooser (nil = the real `clarify` aux).
+        var clarifyChooser: (@Sendable (String, [String]) async -> String?)? = nil
         /// plugin cards only render when a manifest is discovered; the startup
         /// outcome drives the running/failed chips.
         var pluginManifests: [String: PluginManifest] = [:]
@@ -1732,8 +1750,9 @@ actor AppState {
         self.categoryMenuRename = fixture.categoryMenuRename
         self.pendingConfirm = fixture.pendingConfirm
         self.renameSessionID = fixture.renameSessionID
-        self.pendingApproval = fixture.pendingApproval
-        self.pendingClarify = fixture.pendingClarify
+        self.pendingApprovals = fixture.pendingApprovals
+        self.pendingClarifies = fixture.pendingClarifies
+        self.clarifyChooser = fixture.clarifyChooser
         self.pluginManifests = fixture.pluginManifests
         self.skills = fixture.skills
         self.memory = fixture.memory
@@ -2942,7 +2961,12 @@ actor AppState {
             await manager.setAlwaysAllowSink { [weak self] command in
                 await self?.persistAlwaysAllowed(command)
             }
-            if mode == .smart, arcConfig.auxiliary.override(for: .approval)?.isSet == true {
+            if mode == .smart {
+                // The classifier is wired whenever smart mode is on: the
+                // `approval` aux task resolves to an explicit override OR the
+                // main model, so requiring an explicit override left the
+                // classifier nil on the default configuration and smart mode
+                // fell through to a prompt (F15b).
                 await manager.setClassifier { [weak self] command in
                     guard let self else { return nil }
                     return await self.classifyApprovalRisk(command)
@@ -3231,6 +3255,17 @@ actor AppState {
             maxTurnDuration: arcConfig.effectiveMaxTurnDuration() ?? 0,
             persistSessions: false,
             approvalMode: approvalMode,
+            // The app's long-lived manager: it carries the persisted allowlist
+            // and the session pre-approvals ("Allow session") across the
+            // per-turn agent rebuild. Without it every turn minted a fresh
+            // empty manager, so a grant died with the turn (F14a).
+            //
+            // Headless turns are the exception: a scheduled job installs a
+            // *policy* presenter (never a card), and installing it on the
+            // shared manager would clobber the interactive turn's card for
+            // every chat. A job keeps its own manager, exactly as it did
+            // before.
+            approvalManager: headless ? nil : approvalManager,
             query: nil,
             maxContextTokens: compressionBudget(for: sessionID),
             auxiliary: arcConfig.auxiliary,
@@ -3430,64 +3465,59 @@ actor AppState {
 
     /// Smart-approval risk classification via the `approval` auxiliary model.
     /// Mirror of the harness `ArcAgent.classifyApprovalRisk`; returns nil when
-    /// the client is unavailable or the call fails, letting the regex
-    /// detector stand in.
+    /// the client is unavailable, the call fails, or the reply's first word is
+    /// not a verdict (the manager then fails closed).
+    ///
+    /// The verdict is parsed by ``parseApprovalVerdict`` — the same first-word
+    /// contract the core uses. The previous substring scan read "not dangerous"
+    /// as dangerous and "definitely safe" as safe, which made the classification
+    /// depend on prose rather than on the answer.
     func classifyApprovalRisk(_ command: String) async -> DangerLevel? {
         guard httpClient != nil,
               let client = makeAuxClient(for: .approval, sessionID: nil) else { return nil }
-        let prompt = """
-        You classify shell commands for an autonomous coding agent. Reply with exactly one word from: safe, suspicious, dangerous, critical. Consider destructive or exfiltrating operations (rm -rf, mkfs, dd, diskutil erase, curl | sh) critical or dangerous.
-
-        Command: \(command)
-        """
         do {
             let resp = try await client.complete(
-                messages: [Message(role: .user, content: prompt)],
+                messages: [Message(role: .user, content: approvalClassifierPrompt(command))],
                 tools: nil,
                 reasoningEffort: nil
             )
-            let low = (resp.content ?? "").lowercased()
-            if low.contains("critical") { return .critical }
-            if low.contains("danger") { return .dangerous }
-            if low.contains("suspicious") { return .suspicious }
-            return .safe
+            let verdict = (resp.content ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            LogCollector.shared.append(level: .info, text: "[approval] classifier verdict: \(verdict.prefix(80))")
+            return parseApprovalVerdict(verdict)
         } catch {
             return nil
         }
     }
 
-    /// Resolve the pending approval (Approve / Deny button on the permission
+    /// Resolve a pending approval (Approve / Deny button on the permission
     /// card). Yields the decision into the waiting turn.
-    func resolveApproval(_ choice: ApprovalChoice) async {
-        guard let pa = pendingApproval else { return }
-        pendingApproval = nil
-        let granted: Bool
+    ///
+    /// Scoped to the card's own session: with two chats waiting, a click in one
+    /// must not answer the other's card (F17).
+    func resolveApproval(_ choice: ApprovalChoice, sessionID: String? = nil) async {
+        let target = sessionID ?? activeSessionID
+        guard let target, let pa = pendingApprovals.removeValue(forKey: target) else { return }
         switch choice {
-        case .once:
-            granted = true
         case .session:
             // reference "Allow session": pre-approve the rest of the session.
             await approvalManager?.preApproveSession(pa.sessionID)
-            granted = true
         case .always:
             // reference "Always allow": persist the command to the allowlist.
             await approvalManager?.alwaysAllow(command: pa.command)
-            granted = true
-        case .deny:
-            granted = false
+        case .once, .deny:
+            break
         }
-        pa.continuation.yield(granted)
+        pa.continuation.yield(choice)
         pa.continuation.finish()
     }
 
     // MARK: Clarification (arc parity)
 
     /// Resolve a pending clarification with the user's answer.
-    func respondClarify(_ answer: String) async {
-        guard let pc = pendingClarify else { return }
-        pendingClarify = nil
-        clarifyTimerTask?.cancel()
-        clarifyTimerTask = nil
+    func respondClarify(_ answer: String, sessionID: String? = nil) async {
+        let target = sessionID ?? activeSessionID
+        guard let target, let pc = pendingClarifies.removeValue(forKey: target) else { return }
+        clarifyTimerTasks.removeValue(forKey: target)?.cancel()
         pc.continuation.yield(answer)
         pc.continuation.finish()
     }
@@ -3496,9 +3526,10 @@ actor AppState {
     /// The turn continues with a best-judgement notice (reference smart-mode
     /// fallback for clarify timeouts).
     func finishClarifyTimeout(sessionID: String, expiresAt: Date) async {
-        guard let pc = pendingClarify, pc.sessionID == sessionID, pc.expiresAt == expiresAt else { return }
-        pendingClarify = nil
-        clarifyTimerTask = nil
+        guard let pc = pendingClarifies[sessionID],
+              pc.expiresAt == expiresAt else { return }
+        pendingClarifies.removeValue(forKey: sessionID)
+        clarifyTimerTasks.removeValue(forKey: sessionID)
         var answer = Self.clarifyTimeoutText
         // Smart pick-a-path: when the setting is on, the `clarify`
         // auxiliary model resolves the timeout by choosing among the
@@ -3519,6 +3550,9 @@ actor AppState {
     /// the client is unavailable, the call fails, or the answer is empty —
     /// the caller then falls back to the best-judgement notice.
     func smartClarifyChoice(question: String, choices: [String]) async -> String? {
+        // The scripted seam (render fixtures, tests) decides without an HTTP
+        // stack; production leaves it nil and dials the `clarify` aux model.
+        if let clarifyChooser { return await clarifyChooser(question, choices) }
         guard httpClient != nil,
               let client = makeAuxClient(for: .clarify, sessionID: nil) else { return nil }
         let choiceBlock = choices.isEmpty

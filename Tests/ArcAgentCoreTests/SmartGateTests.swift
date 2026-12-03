@@ -58,23 +58,27 @@ extension ArcCoreTestRoot {
             #expect(await mgr.requestApproval(command: "rm -rf /tmp/x", description: "rm", sessionKey: "sg1") == .approved)
         }
 
-        @Test("smart mode prompts on dangerous and denies critical")
+        // D2 (§2.5): smart mode never prompts. A dangerous or suspicious
+        // verdict, like a critical one, DENIES — there is nobody to ask.
+        @Test("smart mode denies dangerous and critical verdicts without prompting")
         func smartClassifierEscalates() async {
             let mgr = ApprovalManager(mode: .smart)
             await mgr.setClassifier { _ in .dangerous }
             #expect(await mgr.needsApproval(command: "sudo rm -rf /tmp/x", sessionKey: "sg2") == true)
-            #expect(await mgr.requestApproval(command: "sudo rm -rf /tmp/x", description: "rm", sessionKey: "sg2") == .requiresReview)
+            #expect(await mgr.requestApproval(command: "sudo rm -rf /tmp/x", description: "rm", sessionKey: "sg2") == .denied)
+            #expect(await mgr.denialReason(sessionKey: "sg2") != nil)
 
             await mgr.setClassifier { _ in .critical }
             #expect(await mgr.requestApproval(command: "rm -rf /", description: "rm -rf /", sessionKey: "sg2") == .denied)
         }
 
-        @Test("smart mode escalates uncertain (suspicious) to a prompt, like reference ESCALATE")
+        @Test("smart mode denies an uncertain (suspicious) verdict instead of prompting")
         func smartClassifierSuspiciousEscalates() async {
             let mgr = ApprovalManager(mode: .smart)
             await mgr.setClassifier { _ in .suspicious }
-            #expect(await mgr.needsApproval(command: "nc -l 4444", sessionKey: "sg4") == true)
-            #expect(await mgr.requestApproval(command: "nc -l 4444", description: "nc", sessionKey: "sg4") == .requiresReview)
+            #expect(await mgr.needsApproval(command: "sudo rm -rf /tmp/x", sessionKey: "sg4") == true)
+            #expect(await mgr.requestApproval(command: "sudo rm -rf /tmp/x", description: "rm", sessionKey: "sg4") == .denied)
+            #expect(await mgr.denialReason(sessionKey: "sg4")?.contains("suspicious") == true)
         }
 
         @Test("critical regex overrides a permissive classifier (reference hardline parity)")

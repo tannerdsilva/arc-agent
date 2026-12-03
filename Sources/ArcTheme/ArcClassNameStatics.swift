@@ -458,6 +458,7 @@ extension ClassName {
 	public static var queuedChipX: ClassName { ClassName(ArcClass.queuedChipX.token) }
 	public static var queuedCount: ClassName { ClassName(ArcClass.queuedCount.token) }
 	public static var queuedSends: ClassName { ClassName(ArcClass.queuedSends.token) }
+	public static var railDot: ClassName { ClassName(ArcClass.railDot.token) }
 	public static var railEmoji: ClassName { ClassName(ArcClass.railEmoji.token) }
 	public static var relTime: ClassName { ClassName(ArcClass.relTime.token) }
 	public static var renameInput: ClassName { ClassName(ArcClass.renameInput.token) }
@@ -504,6 +505,10 @@ extension ClassName {
 	public static var sessMeta: ClassName { ClassName(ArcClass.sessMeta.token) }
 	public static var sessOpen: ClassName { ClassName(ArcClass.sessOpen.token) }
 	public static var sessOpenFlush: ClassName { ClassName(ArcClass.sessOpenFlush.token) }
+	public static var needsApproval: ClassName { ClassName(ArcClass.needsApproval.token) }
+	public static var sessBadge: ClassName { ClassName(ArcClass.sessBadge.token) }
+	public static var sessBadgeDot: ClassName { ClassName(ArcClass.sessBadgeDot.token) }
+	public static var sessBadgeLabel: ClassName { ClassName(ArcClass.sessBadgeLabel.token) }
 	public static var sessRow: ClassName { ClassName(ArcClass.sessRow.token) }
 	public static var sessStatus: ClassName { ClassName(ArcClass.sessStatus.token) }
 	public static var sessStatusDot: ClassName { ClassName(ArcClass.sessStatusDot.token) }

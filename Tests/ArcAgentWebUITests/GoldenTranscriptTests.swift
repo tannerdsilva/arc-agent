@@ -53,7 +53,7 @@ private extension AppState {
     /// whether a permission card is waiting for a click — the test's read-only
     /// view of the card state (`PendingApproval` carries a continuation and
     /// cannot cross the actor boundary).
-    var hasPendingApprovalCard: Bool { pendingApproval != nil }
+    var hasPendingApprovalCard: Bool { !pendingApprovals.isEmpty }
 
     /// answer the waiting card, so a mis-wired turn fails its assertions
     /// instead of hanging the suite.

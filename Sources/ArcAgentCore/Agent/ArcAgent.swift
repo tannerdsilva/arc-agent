@@ -606,8 +606,13 @@ public actor ArcAgent: Service {
     }
 
     /// Wire the `approval` auxiliary model into smart approval mode.
+    ///
+    /// Keyed on the manager's own mode, not the configuration's: the web UI
+    /// injects a long-lived manager (which may be `.smart` while the turn's
+    /// config is not, or the reverse), and the classifier must follow the
+    /// policy the gate actually runs under.
     private func wireSmartApproval() async {
-        guard config.approvalMode == .smart else { return }
+        guard await approvalManager.mode == .smart else { return }
         await approvalManager.setClassifier { [weak self] command in
             guard let self else { return nil }
             return await self.classifyApprovalRisk(command)
@@ -628,11 +633,15 @@ public actor ArcAgent: Service {
     }
 
     /// Smart-approval risk classification via the `approval` auxiliary model.
-    /// Returns nil when no approval override is configured or the call fails,
-    /// letting the regex detector stand in.
+    ///
+    /// The `approval` task resolves through the aux router: an explicit
+    /// override targets that endpoint, and **no override falls back to the main
+    /// model** (reference parity). It used to require an explicit override,
+    /// which left `classifier == nil` on the default aux configuration — the
+    /// reason smart mode fell back to a prompt. Returns nil only when the call
+    /// fails or its first word is not a verdict; the manager then fails closed.
     private func classifyApprovalRisk(_ command: String) async -> DangerLevel? {
-        guard let router = auxRouter, router.hasOverride(.approval) else { return nil }
-        guard let hc = httpClient,
+        guard let router = auxRouter, let hc = httpClient,
               let client = router.makeClient(task: .approval, httpClient: hc) else { return nil }
         let prompt = approvalClassifierPrompt(command)
         do {
@@ -3730,6 +3739,32 @@ public actor ArcAgent: Service {
         }
     }
 
+    /// The text the approval gate judges for one tool call.
+    ///
+    /// `ApprovalRequest.command` carries the tool call's payload, and for the
+    /// process-execution tools the meaningful text is a field of it: `command`
+    /// for `terminal`, `code` for `execute_code`. Passing the raw arguments
+    /// JSON hid the command from the hardline patterns (whose forms are
+    /// anchored to a bare command) and from the persisted allowlist (which
+    /// stores bare commands), so both bypasses only worked by accident of the
+    /// presenter unwrapping. Anything unrecognised is judged verbatim.
+    static func approvalSubject(for call: ToolCall) -> String {
+        let arguments = call.function.arguments
+        guard let data = arguments.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return arguments }
+        let field: String?
+        switch call.function.name {
+        case "terminal": field = object["command"] as? String
+        case "execute_code": field = object["code"] as? String
+        default: field = nil
+        }
+        guard let field, !field.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return arguments
+        }
+        return field
+    }
+
     /// Tolerant scan of a tool-arguments JSON string for
     /// `"action" : "signal"` (any whitespace between tokens).
     static func actionIs(_ action: String, in arguments: String) -> Bool {
@@ -4148,9 +4183,17 @@ public actor ArcAgent: Service {
     private func runToolCall(_ toolCall: ToolCall) async -> String {
         if Self.requiresApprovalForTool(named: toolCall.function.name, arguments: toolCall.function.arguments) {
             let args = toolCall.function.arguments
-            if await approvalManager.needsApproval(command: args, sessionKey: sessionID) {
+            // The gate judges the ACTION, not its arguments envelope. A
+            // terminal call arrives as `{"command":"rm -rf /"}`, and the
+            // detector's anchored hardline patterns (`^rm -rf /$`) cannot match
+            // inside JSON — the command used to be caught only by whichever
+            // presenter happened to unwrap it. Unwrapping here is what makes
+            // "hardline is unconditional" true for the agent's own gate, and
+            // what makes the allowlist (which stores bare commands) match.
+            let subject = Self.approvalSubject(for: toolCall)
+            if await approvalManager.needsApproval(command: subject, sessionKey: sessionID) {
                 switch await approvalManager.requestApproval(
-                    command: args,
+                    command: subject,
                     description: toolCall.function.name == "terminal"
                         ? "Execute shell command"
                         : "Execute Python code",
@@ -4165,8 +4208,14 @@ public actor ArcAgent: Service {
                         let snippet = args.trimmingCharacters(in: .whitespacesAndNewlines)
                         return "BLOCKED: \(snippet.prefix(160)) — cron jobs run without a user present to approve it. Find an alternative approach that avoids this command. To let the smart classifier arbitrate flagged commands in cron jobs, set security.cronMode: smart in ~/.arc/config.json."
                     }
-                    if let hit = await approvalManager.hardlineDenial(command: args) {
+                    if let hit = await approvalManager.hardlineDenial(command: subject) {
                         return "Error: Command blocked by security policy (hardline: \(hit)). This command is never executable — approval cannot be granted for it."
+                    }
+                    // Smart mode's fail-closed diagnostic: a denial caused by a
+                    // missing/offline classifier must say so, not read as a
+                    // generic policy block.
+                    if let reason = await approvalManager.denialReason(sessionKey: sessionID) {
+                        return "Error: Command blocked by approval policy — \(reason)."
                     }
                     return "Error: Command blocked by security policy."
                 case .requiresReview:

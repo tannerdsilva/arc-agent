@@ -90,6 +90,10 @@ extension AppState {
                 sessionKey: sessionID
             ) {
             case .denied:
+                if let reason = await manager.denialReason(sessionKey: sessionID) {
+                    // Smart mode's fail-closed denial names its cause.
+                    return "Error: command blocked by approval policy — \(reason)."
+                }
                 return "Error: command blocked by approval policy (classified dangerous)."
             case .requiresReview:
                 let granted = await requestUserApproval(
@@ -123,20 +127,50 @@ extension AppState {
     }
 
     /// Pause the running turn on a permission card until the user clicks
-    /// Approve / Deny (or stops the turn). Returns true when approved.
+    /// Approve / Deny (or stops the turn). Returns true when the command may
+    /// run — i.e. anything but a denial.
+    ///
+    /// The card is stored **per session** and the batch carries the session
+    /// list's node: with two chats waiting, each keeps its own card, and the
+    /// left tab's highlight/badge repaints in the same push that raises the
+    /// card (F17).
     func requestUserApproval(command: String, description: String, sessionID: String, pusher: @escaping @Sendable ([FragmentUpdate]) async -> Void) async -> Bool {
-        guard activeTurns[sessionID] != nil else { return false }
-        let stream = AsyncStream<Bool>.makeStream()
-        pendingApproval = PendingApproval(command: command, description: description, sessionID: sessionID, continuation: stream.continuation)
+        await requestUserApprovalDecision(
+            command: command, description: description, sessionID: sessionID, pusher: pusher
+        ) != .deny
+    }
+
+    /// The card's answer as the choice the user actually made.
+    ///
+    /// This is the shape the core's presenter needs: collapsing it to a Bool
+    /// threw away "Allow session" and "Always allow" before the manager could
+    /// record them (F14b). A card that is never answered (dismissed, turn
+    /// stopped, session ended) resolves to ``ApprovalChoice/deny``.
+    func requestUserApprovalDecision(
+        command: String,
+        description: String,
+        sessionID: String,
+        pusher: @escaping @Sendable ([FragmentUpdate]) async -> Void
+    ) async -> ApprovalChoice {
+        guard activeTurns[sessionID] != nil else { return .deny }
+        let stream = AsyncStream<ApprovalChoice>.makeStream()
+        pendingApprovals[sessionID] = PendingApproval(
+            command: command, description: description, sessionID: sessionID,
+            continuation: stream.continuation)
         activeTurns[sessionID]?.status = "approval"
-        await pusher(await liveFragments())
-        for await granted in stream.stream {
+        let raised = await liveFragments()
+        let raisedList = await sessionListFragments()
+        await pusher(raised + raisedList)
+        for await choice in stream.stream {
             activeTurns[sessionID]?.status = "running"
-            await pusher(await liveFragments())
-            return granted
+            let cleared = await liveFragments()
+            let clearedList = await sessionListFragments()
+            await pusher(cleared + clearedList)
+            return choice
         }
         activeTurns[sessionID]?.status = "running"
-        return false
+        await pusher(await sessionListFragments())
+        return .deny
     }
 
     /// arc-parity clarify request: the agent's `clarify` tool pauses the
@@ -165,6 +199,13 @@ extension AppState {
     /// The clarify card itself, without the tool-call parsing — the shape a
     /// per-turn ``ClarifyTool`` presenter needs (CONVERGE A6).
     ///
+    /// Smart pick-a-path is resolved **at entry**, not on the 120 s timeout
+    /// (F16): with the setting on, the `clarify` auxiliary model chooses among
+    /// the offered answers and no card is ever posted. When that model cannot
+    /// be reached the request fails closed with a diagnostic string — waiting
+    /// two minutes for a human who was never asked is the defect, not the
+    /// safeguard.
+    ///
     /// `nil` means there is no live turn to clarify in; ``ClarifyTool`` reads
     /// that as "use your best judgement and proceed", which is the honest
     /// answer when no human can be reached.
@@ -182,26 +223,38 @@ extension AppState {
             return "Error: clarify requires a question."
         }
         let choices = Array(rawChoices.prefix(4))
+
+        // Smart pick-a-path: decide now. Zero card, zero wait.
+        if settings.smartPickAPath {
+            activeTurns[sessionID]?.status = "clarify"
+            let choice = await smartClarifyChoice(question: question, choices: choices)
+            activeTurns[sessionID]?.status = "running"
+            await pusher(await liveFragments())
+            return choice ?? Self.smartClarifyUnavailableText
+        }
+
         let timeout = Self.clarifyTimeoutSeconds()
 
         let stream = AsyncStream<String>.makeStream()
         let now = Date()
-        pendingClarify = PendingClarify(
+        let expiresAt = now.addingTimeInterval(timeout)
+        pendingClarifies[sessionID] = PendingClarify(
             question: question,
             choices: choices,
             sessionID: sessionID,
             continuation: stream.continuation,
-            expiresAt: now.addingTimeInterval(timeout)
+            expiresAt: expiresAt
         )
         activeTurns[sessionID]?.status = "clarify"
         await pusher(await liveFragments())
 
         // 120 s deadline: on timeout, finish the request with the
-        // best-judgement notice (reference smart-mode fallback).
-        let expiresAt = now.addingTimeInterval(timeout)
-        clarifyTimerTask = Task { [weak self] in
+        // best-judgement notice (reference smart-mode fallback). One timer per
+        // session, so a second chat cannot cancel this one's deadline.
+        clarifyTimerTasks[sessionID]?.cancel()
+        clarifyTimerTasks[sessionID] = Task { [weak self] in
             try? await Task.sleep(for: .seconds(timeout))
-            guard let self else { return }
+            guard let self, !Task.isCancelled else { return }
             await self.finishClarifyTimeout(sessionID: sessionID, expiresAt: expiresAt)
         }
 
@@ -210,8 +263,7 @@ extension AppState {
             answer = value
             break
         }
-        clarifyTimerTask?.cancel()
-        clarifyTimerTask = nil
+        clarifyTimerTasks.removeValue(forKey: sessionID)?.cancel()
         activeTurns[sessionID]?.status = "running"
         await pusher(await liveFragments())
         return answer
@@ -313,6 +365,12 @@ extension AppState {
     /// no live entry denies: nothing can answer the card, so the command must
     /// not run.
     ///
+    /// The request is answered for **its own** session (`request.sessionKey`,
+    /// which the agent sets to its session id), not for the session that
+    /// happened to install this closure: the manager is long-lived, so the
+    /// presenter a running chat sees is whichever turn wired last, and it must
+    /// still put chat A's card in chat A (F17).
+    ///
     /// Headless: `HeadlessApprovalPolicy` decides, and no card is ever posted —
     /// a scheduled job has nobody to ask, and a card it cannot answer is a hang,
     /// not a safeguard.
@@ -339,13 +397,22 @@ extension AppState {
         }
         return { [weak self] request in
             guard let self else { return .deny }
-            let granted = await self.requestUserApproval(
+            // The decision, not a Bool: "Allow session" and "Always allow" are
+            // choices the manager must see to keep their grants (F14b). A card
+            // that is not answered resolves to deny (the card was dismissed or
+            // the turn stopped), so the command must not run.
+            let sid = request.sessionKey.isEmpty ? sessionID : request.sessionKey
+            switch await self.requestUserApprovalDecision(
                 command: Self.approvalCommand(for: request),
                 description: request.description,
-                sessionID: sessionID,
+                sessionID: sid,
                 pusher: pusher
-            )
-            return granted ? .approve : .deny
+            ) {
+            case .once: return .approve
+            case .session: return .allowSession
+            case .always: return .alwaysAllow
+            case .deny: return .deny
+            }
         }
     }
 
@@ -1101,20 +1168,34 @@ extension AppState {
         // the turn's own agent, minted for this session by `runTurn` (A7).
         await turnAgents[sessionID]?.cancelTurn()
         // Resolve any pending approval so a waiting turn can finish promptly.
-        if let pa = pendingApproval, pa.sessionID == sessionID {
-            pendingApproval = nil
-            pa.continuation.yield(false)
+        // Scoped to this session: stopping one chat must not answer another's card.
+        if let pa = pendingApprovals.removeValue(forKey: sessionID) {
+            pa.continuation.yield(.deny)
             pa.continuation.finish()
         }
         // Resolve any pending clarification the same way (card disappears).
-        if let pc = pendingClarify, pc.sessionID == sessionID {
-            pendingClarify = nil
-            clarifyTimerTask?.cancel()
-            clarifyTimerTask = nil
+        if let pc = pendingClarifies.removeValue(forKey: sessionID) {
+            clarifyTimerTasks.removeValue(forKey: sessionID)?.cancel()
             pc.continuation.yield("Error: the turn was stopped by the user.")
             pc.continuation.finish()
         }
         activeTurns[sessionID]?.status = "done"
+    }
+
+    /// The session list's node, as a targeted fragment.
+    ///
+    /// The approval card and the row's "needs approval" highlight change in the
+    /// same batch, so the left tab must repaint in that push rather than on the
+    /// next unrelated render. `#sess-list-body` is rendered by the same builder
+    /// the page uses, so the fragment and a fresh page render cannot drift.
+    ///
+    /// Empty when the chat list is not on screen (the same rule as
+    /// `liveFragments()`): pushing a node the page does not carry is an
+    /// "Element not found" log line per push, and the door's structural refresh
+    /// already covers a page that is not showing this list.
+    func sessionListFragments() async -> [FragmentUpdate] {
+        guard activeTabID == "chat" || activeTabID == "todos" else { return [] }
+        return [fragment("sess-list-body", sessListBody(todos: activeTabID == "todos"))]
     }
 
     /// Live-region signal: the in-progress turn node.
@@ -1654,7 +1735,8 @@ extension Controller {
         let tid = event.string("targetId") ?? ""
         guard tid.hasPrefix("clarify-choice-"),
               let idx = Int(String(tid.dropFirst("clarify-choice-".count))),
-              let pc = await self.app.pendingClarify,
+              let sid = await self.app.activeSessionID,
+              let pc = await self.app.pendingClarifies[sid],
               pc.choices.indices.contains(idx) else { return [] }
         await self.app.respondClarify(pc.choices[idx])
         return []

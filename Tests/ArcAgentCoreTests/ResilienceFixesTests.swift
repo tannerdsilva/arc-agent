@@ -228,17 +228,25 @@ extension ArcCoreTestRoot {
         @Test("dangerous patterns inside an execute_code payload still escalate in smart mode")
         func dangerousInsideCodePayloadEscalates() async {
             let manager = ApprovalManager(mode: .smart)
-            // `rm -rf /tmp/x` is .dangerous and must escalate to review even
-            // though it is embedded in a JSON code payload (the detector's
-            // anchored critical pattern only matches bare `rm -rf /`).
+            // `rm -rf /tmp/x` is .dangerous and is visible only when the gate
+            // judges the CODE rather than its JSON envelope (D2: the agent's
+            // `approvalSubject` unwraps it before the manager sees it).
             let payload = #"{"code": "import os; os.system('rm -rf /tmp/x')"}"#
-            let needs = await manager.needsApproval(command: payload, sessionKey: "s")
-            #expect(needs)
-            let decision = await manager.requestApproval(command: payload, description: "Execute Python code", sessionKey: "s")
-            guard case .requiresReview = decision else {
-                Issue.record("expected .requiresReview, got \(decision)")
-                return
-            }
+            let call = ToolCall(
+                id: "call-code", type: "function",
+                function: .init(name: "execute_code", arguments: payload))
+            let subject = ArcAgent.approvalSubject(for: call)
+            #expect(subject == "import os; os.system('rm -rf /tmp/x')",
+                    "the gate must judge the code, not the arguments envelope")
+            #expect(await manager.needsApproval(command: subject, sessionKey: "s"),
+                    "a dangerous payload must reach the gate")
+
+            // Smart mode never prompts (D2): a flagged command with no verdict
+            // fails closed, and the denial says why.
+            let decision = await manager.requestApproval(
+                command: subject, description: "Execute Python code", sessionKey: "s")
+            #expect(decision == .denied)
+            #expect(await manager.denialReason(sessionKey: "s") != nil)
         }
     }
 }

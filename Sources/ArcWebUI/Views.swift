@@ -229,7 +229,15 @@ extension AppState {
             tabIndex: active ? 0 : -1,
             control: navigation
         ) {
-            SidebarTabIconRenderer.view(tab.icon)
+            Group {
+                SidebarTabIconRenderer.view(tab.icon)
+                // F17: the rail says a chat is waiting even when the user is
+                // reading a different tab and the session list is out of sight.
+                if tabID == "chat", hasPendingApproval {
+                    Span(class: .railDot) {}
+                        .aria(.label("An approval is waiting"))
+                }
+            }
         }
         .data("tip", tab.title)
         .aria(.label(tab.title))
@@ -693,57 +701,6 @@ extension AppState {
             !$0.id.hasPrefix("Cron-") && !isArchived($0.id) && $0.messageCount == 0
         }.count
         let clearableDrafts = max(0, emptyDrafts - (activeEmpty ? 1 : 0))
-        let bookmarks = settings.bookmarkedSessions
-        // On the Todos page archived chats are never shown (no toggle exists).
-        var visible = todos
-            ? sessions.filter { !$0.id.hasPrefix("Cron-") && !isArchived($0.id) }
-            : sessions.filter { !$0.id.hasPrefix("Cron-") && (showArchived ? isArchived($0.id) : !isArchived($0.id)) }
-        if activeCategory != "all" {
-            visible = visible.filter { activeCategory == "unassigned" ? categoryID(for: $0.id) == nil : categoryID(for: $0.id) == activeCategory }
-        }
-        if !chatFilter.isEmpty {
-            visible = visible.filter { sessionTitle($0).localizedCaseInsensitiveContains(chatFilter) }
-        }
-        let ordered = visible.sorted { $0.updatedAt > $1.updatedAt }
-        // Round-3 UX-27: a pin is a promise that the chat floats to the top.
-        // Sorting bookmarked-first and THEN bucketing by date threw that order
-        // away (the pinned row stayed in its day bucket with just a badge), so
-        // pinned chats now get their own group above the date buckets.
-        let pinned = ordered.filter { bookmarks.contains($0.id) }
-        let unpinned = ordered.filter { !bookmarks.contains($0.id) }
-        // the row menu's open latch is CONSUMED here (the same one-render rule
-        // as the composer popovers): this render states the armed row's menu
-        // open, every later render states it closed, and the engine's dismissal
-        // (Escape / an outside click, which removes `data-open` client-side) is
-        // never re-asserted by a patch.
-        let openMenu = rowMenu
-        let openMenuSerial = rowMenuSerial
-        rowMenu = nil
-        // arc parity: chats are bucketed into Today / Yesterday / Earlier this
-        // week / Older (youngest first within each bucket); each bucket is
-        // collapsible. Yesterday splits out of the 1-6 day band so a chat from
-        // last night is not mislabelled "a week old" every morning.
-        let buckets: [(String, String)] = [("today", "Today"), ("yesterday", "Yesterday"), ("week", "Earlier this week"), ("older", "Older")]
-        var grouped: [String: [Session]] = [:]
-        for s in unpinned { grouped[bucketKey(s.updatedAt), default: []].append(s) }
-        let bucketRows: [(key: String, title: String, sessions: [Session])] = buckets.compactMap { key, title in
-            guard let list = grouped[key], !list.isEmpty else { return nil }
-            return (key, title, list)
-        }
-        // Tell the truth about WHY the list is empty: an unmatched filter
-        // must not claim the workspace has no chats at all.
-        let emptyMsg: String
-        if !chatFilter.isEmpty {
-            emptyMsg = "No chats match “\(chatFilter)”."
-        } else if todos {
-            emptyMsg = "No chats yet."
-        } else if showArchived {
-            emptyMsg = "No archived chats."
-        } else if activeCategory != "all" && activeCategory != "unassigned" {
-            emptyMsg = "No chats in this category yet."
-        } else {
-            emptyMsg = "No chats yet — press + to start one."
-        }
         return Group {
             PanelHead {
                 PanelTitle { Text(todos ? "Todos" : "Chats") }
@@ -793,37 +750,115 @@ extension AppState {
                 }
                 .data("tip", "Delete conversations with no messages")
             }
-            PanelBody {
-                if !pinned.isEmpty {
-                    groupHTML(key: "pinned", title: "Pinned", sessions: pinned, todos: todos,
-                              openMenu: openMenu, menuSerial: openMenuSerial)
-                }
-                for bucket in bucketRows {
-                    [groupHTML(key: bucket.key, title: bucket.title, sessions: bucket.sessions, todos: todos,
-                                           openMenu: openMenu, menuSerial: openMenuSerial)]
-                }
-                if pinned.isEmpty && bucketRows.isEmpty {
-                    EmptyHint { Text(emptyMsg) }
-                }
+            sessListBody(todos: todos)
+        }
+    }
+
+    /// The rows of the chat list — the `#sess-list-body` node, as one value.
+    ///
+    /// Extracted from ``chatPanel`` so the approval push can re-render exactly
+    /// this node (F17): the page render and the fragment are the same builder,
+    /// so a waiting row's highlight cannot appear in one and not the other.
+    ///
+    /// The row menu's open latch is CONSUMED here (the same one-render rule as
+    /// the composer popovers): this render states the armed row's menu open,
+    /// every later render states it closed, and the engine's dismissal (Escape /
+    /// an outside click, which removes `data-open` client-side) is never
+    /// re-asserted by a patch.
+    func sessListBody(todos: Bool = false) -> some WebUI.View {
+        let model = sessListModel(todos: todos)
+        return PanelBody {
+            if !model.pinned.isEmpty {
+                groupHTML(key: "pinned", title: "Pinned", sessions: model.pinned, todos: todos,
+                          openMenu: model.openMenu, menuSerial: model.menuSerial)
             }
-            .id("sess-list-body")
-            // UX-07 roving, one group for the whole list: the rows carry the
-            // tabindex contract (active row `0`, every other row `-1`), and this
-            // container is the owner the engine binds ArrowUp/Down to. A
-            // `data-roving` per date bucket made each non-empty bucket its own
-            // roving group, so the list cost 4–5 Tab stops (measured: 17 stops
-            // to the composer at 1440). One owner, one stop, arrows across the
-            // whole list. The binder's kids are the rows a reader can reach, so
-            // collapsing a bucket re-marks the list rather than stranding its
-            // only tab stop in a hidden subtree; the bucket head stays a quiet
-            // utility by design.
-            .behavior(Roving())
-            .data("scroll-key", "sessions")
-            .onAction(ChatRowAction.self, id: "sess-list") { action, _ in
-                guard let controller = await self.controller else { return .fragments([]) }
-                return await controller.handleChatRow(action)
+            for bucket in model.bucketRows {
+                [groupHTML(key: bucket.key, title: bucket.title, sessions: bucket.sessions, todos: todos,
+                           openMenu: model.openMenu, menuSerial: model.menuSerial)]
+            }
+            if model.pinned.isEmpty && model.bucketRows.isEmpty {
+                EmptyHint { Text(model.emptyMsg) }
             }
         }
+        .id("sess-list-body")
+        // UX-07 roving, one group for the whole list: the rows carry the
+        // tabindex contract (active row `0`, every other row `-1`), and this
+        // container is the owner the engine binds ArrowUp/Down to. A
+        // `data-roving` per date bucket made each non-empty bucket its own
+        // roving group, so the list cost 4–5 Tab stops (measured: 17 stops
+        // to the composer at 1440). One owner, one stop, arrows across the
+        // whole list. The binder's kids are the rows a reader can reach, so
+        // collapsing a bucket re-marks the list rather than stranding its
+        // only tab stop in a hidden subtree; the bucket head stays a quiet
+        // utility by design.
+        .behavior(Roving())
+        .data("scroll-key", "sessions")
+        .onAction(ChatRowAction.self, id: "sess-list") { action, _ in
+            guard let controller = await self.controller else { return .fragments([]) }
+            return await controller.handleChatRow(action)
+        }
+    }
+
+    /// The values a chat-list render is built from: pins, date buckets, the
+    /// armed row menu, and the empty-state message.
+    struct SessListModel {
+        let pinned: [Session]
+        let bucketRows: [(key: String, title: String, sessions: [Session])]
+        let openMenu: String?
+        let menuSerial: Int
+        let emptyMsg: String
+    }
+
+    func sessListModel(todos: Bool) -> SessListModel {
+        let bookmarks = settings.bookmarkedSessions
+        // On the Todos page archived chats are never shown (no toggle exists).
+        var visible = todos
+            ? sessions.filter { !$0.id.hasPrefix("Cron-") && !isArchived($0.id) }
+            : sessions.filter { !$0.id.hasPrefix("Cron-") && (showArchived ? isArchived($0.id) : !isArchived($0.id)) }
+        if activeCategory != "all" {
+            visible = visible.filter { activeCategory == "unassigned" ? categoryID(for: $0.id) == nil : categoryID(for: $0.id) == activeCategory }
+        }
+        if !chatFilter.isEmpty {
+            visible = visible.filter { sessionTitle($0).localizedCaseInsensitiveContains(chatFilter) }
+        }
+        let ordered = visible.sorted { $0.updatedAt > $1.updatedAt }
+        // Round-3 UX-27: a pin is a promise that the chat floats to the top.
+        // Sorting bookmarked-first and THEN bucketing by date threw that order
+        // away (the pinned row stayed in its day bucket with just a badge), so
+        // pinned chats now get their own group above the date buckets.
+        let pinned = ordered.filter { bookmarks.contains($0.id) }
+        let unpinned = ordered.filter { !bookmarks.contains($0.id) }
+        let openMenu = rowMenu
+        let openMenuSerial = rowMenuSerial
+        rowMenu = nil
+        // arc parity: chats are bucketed into Today / Yesterday / Earlier this
+        // week / Older (youngest first within each bucket); each bucket is
+        // collapsible. Yesterday splits out of the 1-6 day band so a chat from
+        // last night is not mislabelled "a week old" every morning.
+        let buckets: [(String, String)] = [("today", "Today"), ("yesterday", "Yesterday"), ("week", "Earlier this week"), ("older", "Older")]
+        var grouped: [String: [Session]] = [:]
+        for s in unpinned { grouped[bucketKey(s.updatedAt), default: []].append(s) }
+        let bucketRows: [(key: String, title: String, sessions: [Session])] = buckets.compactMap { key, title in
+            guard let list = grouped[key], !list.isEmpty else { return nil }
+            return (key, title, list)
+        }
+        // Tell the truth about WHY the list is empty: an unmatched filter
+        // must not claim the workspace has no chats at all.
+        let emptyMsg: String
+        if !chatFilter.isEmpty {
+            emptyMsg = "No chats match “\(chatFilter)”."
+        } else if todos {
+            emptyMsg = "No chats yet."
+        } else if showArchived {
+            emptyMsg = "No archived chats."
+        } else if activeCategory != "all" && activeCategory != "unassigned" {
+            emptyMsg = "No chats in this category yet."
+        } else {
+            emptyMsg = "No chats yet — press + to start one."
+        }
+        return SessListModel(
+            pinned: pinned, bucketRows: bucketRows, openMenu: openMenu,
+            menuSerial: openMenuSerial, emptyMsg: emptyMsg)
     }
 
     /// The category chips row: All / Unassigned / one chip per category, plus
@@ -928,6 +963,20 @@ extension AppState {
         case "done": return ""
         default: return "Responding…"
         }
+    }
+
+    /// The "Approval" badge on a row whose turn is waiting on a permission
+    /// click (F17).
+    ///
+    /// The ink is `--text` on `--surface` (the pair the sheet's contrast suite
+    /// asserts at AA over every scheme×mode block); the warning token paints
+    /// only the border and the dot, which are graphics, not text.
+    func approvalBadge() -> some WebUI.View {
+        Span(class: .sessBadge) {
+            Span(class: .sessBadgeDot) {}
+            Span(class: .sessBadgeLabel) { Text("Approval") }
+        }
+        .title("This chat is waiting for an approval")
     }
 
     /// Sidebar live-status pill: the running turn shown on its own session row
@@ -1038,7 +1087,16 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
         // tab order, but still reachable by keyboard through the row (Enter
         // opens, Menu/Shift+F10 opens the ⋮ menu).
         let rowTab = isActiveRow ? 0 : -1
-        let rowClass = ClassName(.sessRow, .when(isActiveRow, .active), .when(isArchivedRow, .archived))
+        // F17: a chat waiting on a permission click says so on its own tab, so
+        // a background turn can never sit blocked behind a card the user cannot
+        // see. The badge and the row ring read the same per-session state the
+        // card does.
+        let needsApproval = pendingApprovals[s.id] != nil
+        let rowClass = ClassName(
+            .sessRow,
+            .when(isActiveRow, .active),
+            .when(isArchivedRow, .archived),
+            .when(needsApproval, .needsApproval))
     return Group {
         if todos {
             // Minimal variant for the Todos page: chat title only — no meta,
@@ -1093,7 +1151,15 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                         Span(class: .relTime) { Text(relTimeLabel(s.updatedAt)) }
                             .data("reltime", "\(epochMs)")
                         if !archived.isEmpty { Text(" • Archived") }
-                        liveStatusPill(s.id)
+                        if needsApproval {
+                            // The waiting row's own state; it replaces the
+                            // generic live pill (whose label would say the same
+                            // thing) so the meta line keeps its item count and
+                            // the row's geometry cannot change.
+                            approvalBadge()
+                        } else {
+                            liveStatusPill(s.id)
+                        }
                     }
                 }
                 .action(ChatRowAction.open(s.id))
@@ -2641,9 +2707,9 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
     func composerFlyoutHTML() -> some WebUI.View {
         let sid = activeSessionID ?? ""
         return Group {
-            if let pa = pendingApproval, pa.sessionID == sid {
+            if let pa = pendingApprovals[sid] {
                 approvalCardHTML(command: pa.command, description: pa.description)
-            } else if let pc = pendingClarify, pc.sessionID == sid {
+            } else if let pc = pendingClarifies[sid] {
                 clarifyCardHTML(pc)
             } else if isYolo(sid) {
                 yoloPillHTML()
@@ -6109,7 +6175,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     Small {
                         Text("Flagged commands are assessed by the ")
                         InlineCode("approval")
-                        Text(" auxiliary model (reference smart mode): low risk auto-approves, high risk is denied, uncertainty still prompts. Off = classic prompt for every flagged command. ")
+                        Text(" auxiliary model: low risk is approved, high risk is denied, and an unavailable classifier fails closed (the command does not run). Off = classic prompt for every flagged command. ")
                         Text("Turning approvals off entirely always takes precedence over this switch.")
                     }
                 } control: {
@@ -6125,9 +6191,9 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                 SettingRow {
                     Text("Smart pick-a-path")
                     Small {
-                        Text("When a pick-a-path question times out (120 s), the ")
+                        Text("When a pick-a-path question is asked, the ")
                         InlineCode("clarify")
-                        Text(" auxiliary model chooses the best offered answer instead of the agent's unguided judgement.")
+                        Text(" auxiliary model chooses the best offered answer immediately — no card, no waiting. Off shows the 120 s card.")
                     }
                 } control: {
                     Switch(id: "set-smart-pickapath", isOn: settings.smartPickAPath,

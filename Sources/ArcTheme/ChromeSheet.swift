@@ -438,6 +438,39 @@ public static let css: String = """
       background: var(--accent-strong);
       animation: sess-pulse 1.2s ease-in-out infinite;
     }
+    /* A chat waiting on a permission click (D2/F17). The ring is a graphic, so
+       --warning-strong (the text-grade amber, >= 4.5:1 on --sidebar in every
+       scheme) is more than the 3:1 a non-text mark needs; the badge's ink is
+       --text on --surface (>= 7.9:1 over all 108 scheme×mode blocks), because
+       --warning-strong on --surface measures 4.42:1 in gruvbox dark and that
+       is below AA for text. */
+    .sess-row.needs-approval { box-shadow: inset 0 0 0 1px var(--warning-strong); }
+    .sess-row.needs-approval:hover { background: var(--hover-bg); }
+    .sess-badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 0 7px 0 5px; border-radius: 999px;
+      border: 1px solid var(--warning-strong);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 11.5px; font-weight: 600;
+      line-height: 1.35; white-space: nowrap;
+      min-width: 0; max-width: 100%; overflow: hidden;
+    }
+    .sess-badge-dot {
+      flex: 0 0 auto;
+      width: 5px; height: 5px; border-radius: 50%;
+      background: var(--warning-strong);
+    }
+    .sess-badge-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* The Chat rail icon's waiting dot: visible while any chat waits, even
+       when another tab is on screen. */
+    .rail-dot {
+      position: absolute; top: 6px; right: 6px;
+      width: 7px; height: 7px; border-radius: 50%;
+      background: var(--warning-strong);
+      box-shadow: 0 0 0 2px var(--sidebar);
+      pointer-events: none;
+    }
     @keyframes sess-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
     .row-actions { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding-right: 4px; }
     .icon-mini.kb-danger-icon { color: var(--danger); }

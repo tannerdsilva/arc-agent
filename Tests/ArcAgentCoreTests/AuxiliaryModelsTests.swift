@@ -236,37 +236,45 @@ extension ArcCoreTestRoot {
     @Suite("Approval smart mode", .serialized)
     struct ApprovalSmartTests {
 
-        @Test("smart mode decisions follow the LLM classifier")
+        // D2 (§2.5) strengthened this contract: smart mode NEVER prompts.
+        // These assertions used to pin `.requiresReview` for a risky verdict —
+        // the behavior the slice removes. A suspicious-or-worse verdict, and a
+        // missing/unreachable classifier, now fail CLOSED with a diagnostic.
+        @Test("smart mode decisions follow the LLM classifier without prompting")
         func classifierDrivesDecisions() async {
             let classifier: @Sendable (String) async -> DangerLevel? = { cmd in
-                if cmd.contains("dcfs") { return .critical }
-                if cmd.contains("destroy") { return .dangerous }
-                if cmd.contains("suspicious") { return .suspicious }
+                if cmd.contains("mkfs") { return .critical }
                 return .safe
             }
             let m = ApprovalManager(mode: .smart, classifier: classifier)
 
-            let rCritical = await m.requestApproval(command: "dcfs /dev/disk0", description: "", sessionKey: "s1")
+            // flagged by the regex layer, and the classifier says critical →
+            // denied (no presenter was ever wired, and none would be consulted).
+            let rCritical = await m.requestApproval(command: "mkfs.ext4 /dev/disk9", description: "", sessionKey: "s1")
             #expect(rCritical == .denied)
-            #expect(await m.needsApproval(command: "dcfs /dev/disk0", sessionKey: "s1"))
+            #expect(await m.needsApproval(command: "mkfs.ext4 /dev/disk9", sessionKey: "s1"))
 
-            let rDanger = await m.requestApproval(command: "destroy all data", description: "", sessionKey: "s2")
-            #expect(rDanger == .requiresReview)
-
-            let rSafe = await m.requestApproval(command: "ls -la", description: "", sessionKey: "s3")
+            // flagged, safe verdict → approved
+            let rSafe = await m.requestApproval(command: "rm -rf /tmp/x", description: "", sessionKey: "s2")
             #expect(rSafe == .approved)
+
+            // unflagged: approved, and the classifier is not consulted at all
+            let rClean = await m.requestApproval(command: "ls -la", description: "", sessionKey: "s3")
+            #expect(rClean == .approved)
             #expect(!(await m.needsApproval(command: "ls -la", sessionKey: "s3")))
         }
 
-        @Test("smart mode falls back to the regex detector when the classifier is unavailable")
+        @Test("smart mode fails closed when the classifier is unavailable")
         func fallback() async {
             let unavailable = ApprovalManager(mode: .smart, classifier: { _ in nil })
-            // "rm -rf /tmp/x" is a dangerous soft-layer pattern → review.
-            // (Hardline targets like "rm -rf /etc" deny outright — see
-            // HardlineLayerTests.)
+            // "rm -rf /tmp/x" is a dangerous soft-layer pattern; with no verdict
+            // there is nobody to ask and nothing to trust → denied, with a
+            // surfaced reason. (Hardline targets like "rm -rf /etc" deny
+            // outright — see HardlineLayerTests.)
             let rDanger = await unavailable.requestApproval(command: "rm -rf /tmp/x", description: "", sessionKey: "s")
-            #expect(rDanger == .requiresReview)
-            // benign command → approved even without a classifier
+            #expect(rDanger == .denied)
+            #expect(await unavailable.denialReason(sessionKey: "s") != nil)
+            // benign command → approved: unflagged commands never need a verdict
             let rSafe = await unavailable.requestApproval(command: "echo hi", description: "", sessionKey: "s2")
             #expect(rSafe == .approved)
         }
@@ -274,7 +282,9 @@ extension ArcCoreTestRoot {
         @Test("manual and off modes are unchanged by the classifier")
         func otherModes() async {
             // Manual mode: unflagged commands never prompt (Phase 2 wiring);
-            // flagged commands require review when no presenter is set.
+            // flagged commands require review when no presenter is set. Manual
+            // is the one mode where `.requiresReview` still exists — smart
+            // fails closed instead.
             let manual = ApprovalManager(mode: .manual, classifier: { _ in .safe })
             #expect(await manual.requestApproval(command: "echo hi", description: "", sessionKey: "s") == .approved)
             #expect(await manual.requestApproval(command: "rm -rf /tmp/x", description: "", sessionKey: "s") == .requiresReview)

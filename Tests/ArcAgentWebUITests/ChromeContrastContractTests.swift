@@ -174,6 +174,66 @@ extension ArcWebUITestRoot {
             }
         }
 
+        @Test("the waiting-approval indicator clears its floors in every scheme×mode block")
+        func waitingApprovalIndicatorClearsItsFloors() {
+            // D2/F17: a row waiting on a permission click carries a ring and a
+            // "Approval" badge; the Chat rail icon carries a dot. The badge is
+            // TEXT, so its pair is --text on --surface (AA); the ring and dot
+            // are GRAPHICS, so --warning-strong needs only 3:1 — but it is
+            // measured against the surface it actually sits on (--sidebar),
+            // not against a guess.
+            let sheet = ThemeSheetAssets.text
+            guard let badge = Self.blockBody(sheet, selector: ".sess-badge "),
+                  let dot = Self.blockBody(sheet, selector: ".rail-dot "),
+                  let ring = Self.blockBody(sheet, selector: ".sess-row.needs-approval ")
+            else {
+                Issue.record("the sheet is missing .sess-badge / .rail-dot / .sess-row.needs-approval")
+                return
+            }
+            #expect(Self.declaration(badge, property: "color") == "var(--text)",
+                    "the badge's ink must be --text (the pair measured below)")
+            #expect(Self.declaration(badge, property: "background") == "var(--surface)",
+                    "the badge must paint on --surface so the pair is measurable")
+            #expect(dot.contains("background: var(--warning-strong)"),
+                    "the rail dot must use --warning-strong")
+            #expect(ring.contains("var(--warning-strong)"),
+                    "the waiting row's ring must use --warning-strong")
+
+            let blocks = SheetTokenResolutionTests.allThemeBlocks()
+            var measured = 0
+            var textFailures: [String] = []
+            var graphicFailures: [String] = []
+            for block in blocks {
+                guard let ink = LinkContrastTests.colour(for: "--text", in: block),
+                      let surface = LinkContrastTests.colour(for: "--surface", in: block)
+                else {
+                    textFailures.append("\(block.label): --text/--surface do not resolve")
+                    continue
+                }
+                measured += 1
+                let textRatio = LinkContrastTests.contrast(ink, surface)
+                if textRatio < 4.5 {
+                    textFailures.append("\(block.label): --text on --surface = \(LinkContrastTests.format(textRatio)):1")
+                }
+                guard let warn = LinkContrastTests.colour(for: "--warning-strong", in: block),
+                      let sidebar = LinkContrastTests.colour(for: "--sidebar", in: block)
+                else {
+                    graphicFailures.append("\(block.label): --warning-strong/--sidebar do not resolve")
+                    continue
+                }
+                let graphicRatio = LinkContrastTests.contrast(warn, sidebar)
+                if graphicRatio < 3.0 {
+                    graphicFailures.append("\(block.label): --warning-strong on --sidebar = \(LinkContrastTests.format(graphicRatio)):1")
+                }
+            }
+            #expect(blocks.count == 108, "expected 108 scheme×mode blocks, measured \(blocks.count)")
+            #expect(measured == blocks.count, "every block must resolve the badge's pair")
+            for failure in textFailures { Issue.record(Comment(rawValue: "badge ink: \(failure)")) }
+            for failure in graphicFailures { Issue.record(Comment(rawValue: "indicator graphic: \(failure)")) }
+            print("waiting-approval indicator: \(measured) of \(blocks.count) blocks measured, "
+                + "\(textFailures.count) text and \(graphicFailures.count) graphic failures")
+        }
+
         @Test("the success badge ink clears AA in the default scheme's blocks")
         func successBadgeClearsAA() {
             for (selector, body) in Self.lightSurfaceBlocks() + Self.darkSurfaceBlocks() {

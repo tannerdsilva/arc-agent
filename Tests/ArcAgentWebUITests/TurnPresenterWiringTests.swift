@@ -42,14 +42,16 @@ private struct PendingClarifyPeek: Sendable, Equatable {
 }
 
 private extension AppState {
+    /// the sole waiting card, if any. These suites raise one card at a time;
+    /// the per-session store is pinned in `PendingApprovalIndicatorTests`.
     var approvalPeek: PendingApprovalPeek? {
-        pendingApproval.map {
+        pendingApprovals.values.first.map {
             PendingApprovalPeek(command: $0.command, description: $0.description, sessionID: $0.sessionID)
         }
     }
 
     var clarifyPeek: PendingClarifyPeek? {
-        pendingClarify.map {
+        pendingClarifies.values.first.map {
             PendingClarifyPeek(question: $0.question, choices: $0.choices, sessionID: $0.sessionID)
         }
     }
@@ -228,6 +230,11 @@ extension ArcWebUITestRoot {
             f.settings.workspaces = [WorkspaceEntry(name: "main", path: workspace.path)]
             f.settings.activeWorkspace = "main"
             f.arcConfig.tools.disabledToolsets = []
+            // These suites pin the CARD path, which is now the behavior when
+            // smart pick-a-path is off (D2: on = the aux model decides at
+            // entry, no card). The setting defaults to on, so a fixture that
+            // wants a card asks for one.
+            f.settings.smartPickAPath = false
             f.registryTools = [terminal, probe, ClarifyTool.entry]
             f.approvalManager = ApprovalManager(mode: approvalMode)
             if liveTurn {
