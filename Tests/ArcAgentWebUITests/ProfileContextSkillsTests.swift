@@ -54,9 +54,14 @@ extension ArcWebUITestRoot {
         @Test("profile wires cover picker add/remove/save")
         func wires() {
             let actions = Self.source("Actions.swift")
-            #expect(actions.contains("@Wired(\"pcs-toggle\""), "pcs-toggle is @Wired")
-            #expect(actions.contains("@Wired(\"pcs\""), "pcs is @Wired")
-            #expect(actions.contains("@Wired(\"pcs-rm\""), "pcs-rm is @Wired")
+            #expect(actions.contains("func wireGroup_profiles(_ router: EventRouter)"),
+                    "the profiles group keeps its explicit registrar")
+            #expect(actions.contains("wire(router, id: \"pcs-toggle\", events: [.click])"),
+                    "pcs-toggle is registered by wireGroup_profiles")
+            #expect(actions.contains("wire(router, id: \"pcs\", events: [.click])"),
+                    "pcs is registered by wireGroup_profiles")
+            #expect(actions.contains("wire(router, id: \"pcs-rm\", events: [.click])"),
+                    "pcs-rm is registered by wireGroup_profiles")
             #expect(actions.contains("tid.hasPrefix(\"pcs-pick-\")"), "pcs-pick targetId prefix")
             #expect(actions.contains("profileSkillsDraft"), "profileSkillsDraft used")
             #expect(actions.contains("p.contextSkills = contextSkills"), "contextSkills assignment")

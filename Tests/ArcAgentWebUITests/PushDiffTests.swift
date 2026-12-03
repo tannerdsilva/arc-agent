@@ -129,7 +129,7 @@ extension ArcWebUITestRoot {
 
         @Test("a handler's .refresh never crosses the producer door")
         func handlerClickAnswersRefresh() async {
-            // 2.9.0/2.12.0: a render-time or `@Wired` handler answers
+            // 2.9.0/2.12.0: a render-time or boot handler answers
             // `HandlerOutcome.refresh`, and the SERVER re-renders the dispatch
             // session's page against the baseline it owns. The interaction
             // therefore never crosses `PushEdge` — a second diff regime over one

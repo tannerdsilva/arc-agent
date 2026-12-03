@@ -1324,7 +1324,7 @@ final class Controller: Sendable {
     /// session's page and ship what moved.
     ///
     /// **The return type is the registration decision** (no-webui 2.12.0).
-    /// `@WireGroup`'s generated registrar reads a handler's own return type: a
+    /// The registrar that names a handler reads its own return type: a
     /// `[FragmentUpdate]` handler registers through the fragment door, a
     /// `HandlerOutcome` handler through `register(outcome:)`. So a structural
     /// handler declares `-> HandlerOutcome`, returns `.refresh`, and the server
@@ -1352,30 +1352,31 @@ final class Controller: Sendable {
     // filtering (see the hover-equals-click advisory: handlers must not fire
     // on mouseover etc.).
     //
-    // Every other registration is generated, not typed. A type carrying
-    // `@WireGroup(n)` gains `wireGroup_<n>(_ router:)`, and each
-    // `@Wired(id, events:)` handler that group encloses becomes one
-    // `register` call inside it. `@Wired` is a peer marker: on its own it
-    // expands to nothing, so a `@Wired` handler in an `extension Controller`
-    // that carries no `@WireGroup` compiles cleanly and is *silently never
-    // registered*. That was the defect this adoption wave fixed, and
-    // `EventRouter.hostHandlerCount` is the only honest way to observe it: a
+    // Every other boot registration is explicit, not generated. Each group's
+    // handlers live in exactly one `wireGroup_<n>(_ router:)` method beside
+    // them — one `wire` (an outcome handler) or `wireFragments` (a
+    // `[FragmentUpdate]` handler) call per handler, in the handler's own
+    // extension — and `wireAll` reaches every registrar through the panel
+    // `wire*` functions. A handler is registered because a registrar names it,
+    // so deleting that line is the only way to lose the registration;
+    // `EventRouter.hostHandlerCount` is the honest way to observe the total: a
     // registration made without a session lands in the router's HOST table
     // (no-webui 2.8.0, §22.1/D1), so `handlerCount(in: .default)` reads zero for
     // a fully wired host.
     //
-    // Two sanctioned escapes remain, each unexpressible as a `@Wired` marker:
+    // Two sanctioned escapes remain, each outside a group registrar:
     // 1. `sidebar-plugin-toggle` in `wireSidebarPluginToggles` — one fixed id
     //    covers every third-party plugin row, and the handler dispatches on
     //    the event's `targetId` (`sbpl-<key>`).
-    // 2. `cat-pick` in `wireChat` — it carries `contextmenu`, which is not an
-    //    `HTMLEvent` case, so the macro cannot express its event set.
+    // 2. `cat-pick` in `wireChat` — the one literal-id registration whose
+    //    `click` and `contextmenu` arms share a body; it keeps the string-event
+    //    overload below.
     //
     // Nav used to be a third (`nav-\(id)` from `app.railTabIDs()`); it now
-    // registers at render time through `controlAttributes` in `railButton`, so
+    // registers at render time through the control's own id in `railButton`, so
     // the rail's controls carry their own ids and handlers.
-    // Any other literal id here is a regression: add a `@Wired` handler to the
-    // owning `@WireGroup` instead.
+    // Any other literal id here is a regression: add the handler to the owning
+    // group's `wireGroup_<n>` registrar instead.
     func wire(
         _ router: EventRouter,
         id: String,
@@ -1387,6 +1388,42 @@ final class Controller: Sendable {
             // strings, the frame is typed. a filtered event answers
             // `.fragments([])` — the outcome path's spelling of the empty batch.
             guard events.contains(event.event.rawValue) else { return .fragments([]) }
+            return await handler(event)
+        }, for: ComponentID(id))
+    }
+
+    /// The typed-event door for an explicit group registrar.
+    ///
+    /// `events` is a `Set<HTMLEvent>`, so `.custom("upload-complete")` stays a
+    /// value the compiler checks instead of a hand-quoted string. A filtered
+    /// event answers `.fragments([])` — the outcome path's empty batch.
+    func wire(
+        _ router: EventRouter,
+        id: String,
+        events: Set<HTMLEvent>,
+        _ handler: @escaping @Sendable (EventData) async -> HandlerOutcome
+    ) {
+        router.register(outcome: { event in
+            guard events.contains(event.event) else { return .fragments([]) }
+            return await handler(event)
+        }, for: ComponentID(id))
+    }
+
+    /// The fragment door for an explicit group registrar.
+    ///
+    /// A handler that returns `[FragmentUpdate]` keeps the 1.x registration
+    /// shape: the router's fragment `register` adapts the batch into
+    /// `.fragments(_)` itself, so wrapping such a body in an outcome would
+    /// change the door it was written for. The two return types stay on the two
+    /// doors the framework defines.
+    func wireFragments(
+        _ router: EventRouter,
+        id: String,
+        events: Set<HTMLEvent>,
+        _ handler: @escaping @Sendable (EventData) async -> [FragmentUpdate]
+    ) {
+        router.register({ event in
+            guard events.contains(event.event) else { return [] }
             return await handler(event)
         }, for: ComponentID(id))
     }
@@ -1435,7 +1472,7 @@ final class Controller: Sendable {
 
     /// Settings → Sidebar plugins: show/hide toggles for third-party tabs.
     private func wireSidebarPluginToggles(_ router: EventRouter) {
-        wire(router, id: "sidebar-plugin-toggle", events: ["change"]) { event in
+        wire(router, id: "sidebar-plugin-toggle", events: Set<String>(["change"])) { event in
             let tid = event.string("targetId") ?? event.string("value") ?? ""
             guard tid.hasPrefix("sbpl-") else { return .fragments([]) }
             let key = dec(String(tid.dropFirst("sbpl-".count))) ?? ""
@@ -1457,39 +1494,80 @@ final class Controller: Sendable {
     // there is no boot group to wire.
 }
 
-@WireGroup("chat")
 extension Controller {
-    @Wired("chat-new", events: [.click])
+
+    func wireGroup_chat(_ router: EventRouter) {
+        wire(router, id: "chat-new", events: [.click]) { event in await self.handleChatNew(event) }
+        wire(router, id: "blank-chat-new", events: [.click]) { event in await self.handleBlankChatNew(event) }
+        wire(router, id: "sess-list", events: [.click]) { event in await self.handleSessList(event) }
+        wire(router, id: "cat-menu-close", events: [.click]) { event in await self.handleCatMenuClose(event) }
+        wire(router, id: "chat-del", events: [.click]) { event in await self.handleChatDel(event) }
+        wireFragments(router, id: "composer-input", events: [.input]) { event in await self.handleComposerInput(event) }
+        wire(router, id: "composer-form", events: [.submit, .custom("upload-complete")]) { event in await self.handleComposerForm(event) }
+        wire(router, id: "selection-context-add", events: [.click]) { event in await self.handleSelectionContextAdd(event) }
+        wire(router, id: "selection-context-del", events: [.click]) { event in await self.handleSelectionContextDel(event) }
+        wireFragments(router, id: "stop-turn", events: [.click]) { event in await self.handleStopTurn(event) }
+        wireFragments(router, id: "approval-once", events: [.click]) { event in await self.handleApprovalOnce(event) }
+        wireFragments(router, id: "approval-session", events: [.click]) { event in await self.handleApprovalSession(event) }
+        wireFragments(router, id: "approval-always", events: [.click]) { event in await self.handleApprovalAlways(event) }
+        wireFragments(router, id: "approval-deny", events: [.click]) { event in await self.handleApprovalDeny(event) }
+        wireFragments(router, id: "approval-dismiss", events: [.click]) { event in await self.handleApprovalDismiss(event) }
+        wireFragments(router, id: "approval-yolo", events: [.click]) { event in await self.handleApprovalYolo(event) }
+        wire(router, id: "yolo-off", events: [.click]) { event in await self.handleYoloOff(event) }
+        wireFragments(router, id: "clarify-choice", events: [.click]) { event in await self.handleClarifyChoice(event) }
+        wireFragments(router, id: "clarify-form", events: [.submit]) { event in await self.handleClarifyForm(event) }
+        wire(router, id: "cb-file", events: [.click]) { event in await self.handleCbFile(event) }
+        wire(router, id: "queued-sends", events: [.click]) { event in await self.handleQueuedSends(event) }
+        wireFragments(router, id: "file-path-input", events: [.input]) { event in await self.handleFilePathInput(event) }
+        wire(router, id: "file-attach", events: [.click]) { event in await self.handleFileAttach(event) }
+        wire(router, id: "file-recents", events: [.click]) { event in await self.handleFileRecents(event) }
+        wire(router, id: "att-chips", events: [.click]) { event in await self.handleAttChips(event) }
+        wire(router, id: "cb-bookmark", events: [.click]) { event in await self.handleCbBookmark(event) }
+        wire(router, id: "cb-ws-toggle", events: [.click]) { event in await self.handleCbWsToggle(event) }
+        wire(router, id: "cb-profile-toggle", events: [.click]) { event in await self.handleCbProfileToggle(event) }
+        wire(router, id: "cb-model-toggle", events: [.click]) { event in await self.handleCbModelToggle(event) }
+        wire(router, id: "cb-think-toggle", events: [.click]) { event in await self.handleCbThinkToggle(event) }
+        wire(router, id: "ws-search-input", events: [.input]) { event in await self.handleWsSearchInput(event) }
+        wire(router, id: "ws-search-clear", events: [.click]) { event in await self.handleWsSearchClear(event) }
+        wire(router, id: "model-search-input", events: [.input]) { event in await self.handleModelSearchInput(event) }
+        wire(router, id: "model-search-clear", events: [.click]) { event in await self.handleModelSearchClear(event) }
+        wire(router, id: "ws-pick", events: [.click]) { event in await self.handleWsPick(event) }
+        wire(router, id: "profile-pick", events: [.click]) { event in await self.handleProfilePick(event) }
+        wire(router, id: "model-pick", events: [.click]) { event in await self.handleModelPick(event) }
+        wire(router, id: "think-pick", events: [.click]) { event in await self.handleThinkPick(event) }
+        wire(router, id: "ws-choose-path", events: [.click]) { event in await self.handleWsChoosePath(event) }
+        wire(router, id: "ws-manage", events: [.click]) { event in await self.handleWsManage(event) }
+        wire(router, id: "pp-manage", events: [.click]) { event in await self.handlePpManage(event) }
+        wire(router, id: "chat-search-input", events: [.input]) { event in await self.handleChatSearchInput(event) }
+        wire(router, id: "cat-menu", events: [.click, .submit]) { event in await self.handleCatMenu(event) }
+        wire(router, id: "cat-add-form", events: [.submit, .click]) { event in await self.handleCatAddForm(event) }
+    }
+
     func handleChatNew(_ event: EventData) async -> HandlerOutcome {
         await self.newChat()
         return await self.changed()
     }
 
-    @Wired("blank-chat-new", events: [.click])
     func handleBlankChatNew(_ event: EventData) async -> HandlerOutcome {
         await self.newChat()
         return await self.changed()
     }
 
-    @Wired("sess-list", events: [.click])
     func handleSessList(_ event: EventData) async -> HandlerOutcome {
         guard let tid = event.string("targetId") else { return .fragments([]) }
         return await self.sessionListAction(tid)
     }
 
-    @Wired("cat-menu-close", events: [.click])
     func handleCatMenuClose(_ event: EventData) async -> HandlerOutcome {
         await self.app.closeCategoryMenu()
         return await self.changed()
     }
 
-    @Wired("chat-del", events: [.click])
     func handleChatDel(_ event: EventData) async -> HandlerOutcome {
         await self.deleteActiveChat()
         return await self.changed()
     }
 
-    @Wired("composer-input", events: [.input])
     func handleComposerInput(_ event: EventData) async -> [FragmentUpdate] {
         let sid = await self.app.activeSessionID ?? ""
         await self.app.storeComposerDraft(event.string("value") ?? "", sessionID: sid)
@@ -1500,8 +1578,7 @@ extension Controller {
     // dispatches `upload-complete` on the zone's own component id with the
     // route's answer (`{name, path, bytes}`), and `path` is the workspace-
     // relative path the route wrote. One registration carries both events —
-    // a second `@Wired("composer-form")` in this group is a compile error.
-    @Wired("composer-form", events: [.submit, .custom("upload-complete")])
+    // the form and its upload zone share the single `composer-form` id.
     func handleComposerForm(_ event: EventData) async -> HandlerOutcome {
         if event.event == "upload-complete" {
             guard let relPath = event.string("path"), !relPath.isEmpty else { return .fragments([]) }
@@ -1514,7 +1591,6 @@ extension Controller {
         return await self.submitChat(text: text)
     }
 
-    @Wired("selection-context-add", events: [.click])
     func handleSelectionContextAdd(_ event: EventData) async -> HandlerOutcome {
         // "Reply with selection" button: the selected chat text rides in
         // `payload` (dynamic button, reference `_addNamedContextBlock`).
@@ -1523,52 +1599,44 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("selection-context-del", events: [.click])
     func handleSelectionContextDel(_ event: EventData) async -> HandlerOutcome {
         let tid = event.string("targetId") ?? ""
         await self.app.removePendingContext(tid)
         return await self.changed()
     }
 
-    @Wired("stop-turn", events: [.click])
     func handleStopTurn(_ event: EventData) async -> [FragmentUpdate] {
         let sid = await self.app.activeSessionID ?? ""
         await self.app.requestStopTurn(sessionID: sid)
         return await self.app.turnChromeFragments()
     }
 
-    @Wired("approval-once", events: [.click])
     func handleApprovalOnce(_ event: EventData) async -> [FragmentUpdate] {
         await self.app.resolveApproval(.once)
         return []
     }
 
-    @Wired("approval-session", events: [.click])
     func handleApprovalSession(_ event: EventData) async -> [FragmentUpdate] {
         await self.app.resolveApproval(.session)
         return []
     }
 
-    @Wired("approval-always", events: [.click])
     func handleApprovalAlways(_ event: EventData) async -> [FragmentUpdate] {
         await self.app.resolveApproval(.always)
         return []
     }
 
-    @Wired("approval-deny", events: [.click])
     func handleApprovalDeny(_ event: EventData) async -> [FragmentUpdate] {
         await self.app.resolveApproval(.deny)
         return []
     }
 
-    @Wired("approval-dismiss", events: [.click])
     func handleApprovalDismiss(_ event: EventData) async -> [FragmentUpdate] {
         // X on the card = treat as deny (prevents a stuck turn).
         await self.app.resolveApproval(.deny)
         return []
     }
 
-    @Wired("approval-yolo", events: [.click])
     func handleApprovalYolo(_ event: EventData) async -> [FragmentUpdate] {
         // "Skip all this session" (reference /api/session/yolo): enable the
         // session bypass and grant the current command.
@@ -1578,14 +1646,12 @@ extension Controller {
         return await self.app.turnChromeFragments()
     }
 
-    @Wired("yolo-off", events: [.click])
     func handleYoloOff(_ event: EventData) async -> HandlerOutcome {
         let sid = await self.app.activeSessionID ?? ""
         await self.app.setYolo(sid, false)
         return await self.changed()
     }
 
-    @Wired("clarify-choice", events: [.click])
     func handleClarifyChoice(_ event: EventData) async -> [FragmentUpdate] {
         // Element ids are clarify-choice-0..3; the index maps to the
         // pending request's choices array.
@@ -1598,7 +1664,6 @@ extension Controller {
         return []
     }
 
-    @Wired("clarify-form", events: [.submit])
     func handleClarifyForm(_ event: EventData) async -> [FragmentUpdate] {
         let ans = event.string("clarify-input") ?? ""
         guard !ans.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
@@ -1606,13 +1671,11 @@ extension Controller {
         return []
     }
 
-    @Wired("cb-file", events: [.click])
     func handleCbFile(_ event: EventData) async -> HandlerOutcome {
         await self.app.openFilePop()
         return await self.changed()
     }
 
-    @Wired("queued-sends", events: [.click])
     func handleQueuedSends(_ event: EventData) async -> HandlerOutcome {
         // Mid-stream queue chip ✕: remove the message before it runs
         // (UX-04). The chip's whole surface is the remove affordance.
@@ -1623,25 +1686,21 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("file-path-input", events: [.input])
     func handleFilePathInput(_ event: EventData) async -> [FragmentUpdate] {
         await self.app.storeFormValue("file-path-input", event.string("value") ?? "")
         return []
     }
 
-    @Wired("file-attach", events: [.click])
     func handleFileAttach(_ event: EventData) async -> HandlerOutcome {
         let path = await self.app.readFormValue("file-path-input")
         return await self.attachFile(path)
     }
 
-    @Wired("file-recents", events: [.click])
     func handleFileRecents(_ event: EventData) async -> HandlerOutcome {
         guard let tid = event.string("targetId"), let p = dec(tid.replacingOccurrences(of: "fr-", with: "")) else { return .fragments([]) }
         return await self.attachFile(p)
     }
 
-    @Wired("att-chips", events: [.click])
     func handleAttChips(_ event: EventData) async -> HandlerOutcome {
         guard let tid = event.string("targetId"), tid.hasPrefix("att-del-"),
               let path = dec(String(tid.dropFirst("att-del-".count))) else { return .fragments([]) }
@@ -1649,7 +1708,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("cb-bookmark", events: [.click])
     func handleCbBookmark(_ event: EventData) async -> HandlerOutcome {
         await self.app.toggleBookmarkActive()
         return await self.changed()
@@ -1658,25 +1716,21 @@ extension Controller {
     // the four selector chips OPEN their popover: closing is the engine's
     // dismiss stack (Escape or a click outside), and a client-side dismissal
     // leaves the server no state to flip — see `AppState.composerPopover`.
-    @Wired("cb-ws-toggle", events: [.click])
     func handleCbWsToggle(_ event: EventData) async -> HandlerOutcome {
         await self.app.openWSSelect()
         return await self.changed()
     }
 
-    @Wired("cb-profile-toggle", events: [.click])
     func handleCbProfileToggle(_ event: EventData) async -> HandlerOutcome {
         await self.app.openProfileSelect()
         return await self.changed()
     }
 
-    @Wired("cb-model-toggle", events: [.click])
     func handleCbModelToggle(_ event: EventData) async -> HandlerOutcome {
         await self.app.openModelSelect()
         return await self.changed()
     }
 
-    @Wired("cb-think-toggle", events: [.click])
     func handleCbThinkToggle(_ event: EventData) async -> HandlerOutcome {
         await self.app.openThinkSelect()
         return await self.changed()
@@ -1686,35 +1740,30 @@ extension Controller {
     // render this handler asks for is the one that must keep it open (the latch
     // would otherwise state it closed, and the field would dismiss the menu it
     // is filtering).
-    @Wired("ws-search-input", events: [.input])
     func handleWsSearchInput(_ event: EventData) async -> HandlerOutcome {
         await self.app.setWSSelectQuery(event.string("value") ?? "")
         await self.app.openWSSelect()
         return await self.changed()
     }
 
-    @Wired("ws-search-clear", events: [.click])
     func handleWsSearchClear(_ event: EventData) async -> HandlerOutcome {
         await self.app.setWSSelectQuery("")
         await self.app.openWSSelect()
         return await self.changed()
     }
 
-    @Wired("model-search-input", events: [.input])
     func handleModelSearchInput(_ event: EventData) async -> HandlerOutcome {
         await self.app.setModelSelectQuery(event.string("value") ?? "")
         await self.app.openModelSelect()
         return await self.changed()
     }
 
-    @Wired("model-search-clear", events: [.click])
     func handleModelSearchClear(_ event: EventData) async -> HandlerOutcome {
         await self.app.setModelSelectQuery("")
         await self.app.openModelSelect()
         return await self.changed()
     }
 
-    @Wired("ws-pick", events: [.click])
     func handleWsPick(_ event: EventData) async -> HandlerOutcome {
         guard let tid = event.string("targetId"), tid.hasPrefix("ws-pick-"),
               let name = dec(String(tid.dropFirst("ws-pick-".count))) else { return .fragments([]) }
@@ -1723,7 +1772,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("profile-pick", events: [.click])
     func handleProfilePick(_ event: EventData) async -> HandlerOutcome {
         guard let tid = event.string("targetId"), tid.hasPrefix("pp-"),
               let name = dec(String(tid.dropFirst("pp-".count))) else { return .fragments([]) }
@@ -1732,7 +1780,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("model-pick", events: [.click])
     func handleModelPick(_ event: EventData) async -> HandlerOutcome {
         guard let tid = event.string("targetId"), tid.hasPrefix("mc-"),
               let name = dec(String(tid.dropFirst("mc-".count))) else { return .fragments([]) }
@@ -1741,7 +1788,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("think-pick", events: [.click])
     func handleThinkPick(_ event: EventData) async -> HandlerOutcome {
         guard let tid = event.string("targetId"), tid.hasPrefix("tp-") else { return .fragments([]) }
         await self.app.closeComposerSelectors()
@@ -1749,34 +1795,29 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("ws-choose-path", events: [.click])
     func handleWsChoosePath(_ event: EventData) async -> HandlerOutcome {
         await self.app.closeComposerSelectors()
         await self.app.openWorkspaceCreate(forChat: true)
         return await self.changed()
     }
 
-    @Wired("ws-manage", events: [.click])
     func handleWsManage(_ event: EventData) async -> HandlerOutcome {
         await self.app.closeComposerSelectors()
         await self.app.switchView(.workspaces)
         return await self.changed()
     }
 
-    @Wired("pp-manage", events: [.click])
     func handlePpManage(_ event: EventData) async -> HandlerOutcome {
         await self.app.closeComposerSelectors()
         await self.app.switchView(.profiles)
         return await self.changed()
     }
 
-    @Wired("chat-search-input", events: [.input])
     func handleChatSearchInput(_ event: EventData) async -> HandlerOutcome {
         await self.app.setChatFilter(event.string("value") ?? "")
         return await self.changed()
     }
 
-    @Wired("cat-menu", events: [.click, .submit])
     func handleCatMenu(_ event: EventData) async -> HandlerOutcome {
         let tid = event.string("targetId") ?? ""
         if event.event == "submit" {
@@ -1807,7 +1848,6 @@ extension Controller {
         return .fragments([])
     }
 
-    @Wired("cat-add-form", events: [.submit, .click])
     func handleCatAddForm(_ event: EventData) async -> HandlerOutcome {
         if event.event == "submit" {
             let name = event.string("cat-name-input") ?? ""
@@ -1825,32 +1865,46 @@ extension Controller {
         return await self.changed()
     }
 
-    /// `cat-pick` stays hand-written: it carries `contextmenu`, which is not
-    /// an `HTMLEvent` case, so the `@Wired` macro cannot express it.
-    /// See the `Controller.wire` doc comment for the documented escape.
+    /// `cat-pick` stays hand-written: it is the group's one literal-id escape,
+    /// and its `click`/`contextmenu` arms share a body. See the
+    /// `Controller.wire` doc comment for the documented escape.
 }
 
-@WireGroup("skills")
 extension Controller {
-    @Wired("skill-new", events: [.click])
+
+    func wireGroup_skills(_ router: EventRouter) {
+        wire(router, id: "skill-new", events: [.click]) { event in await self.handleSkillNew(event) }
+        wire(router, id: "skill-search-input", events: [.input]) { event in await self.handleSkillSearchInput(event) }
+        wire(router, id: "tool-search-input", events: [.input]) { event in await self.handleToolSearchInput(event) }
+        wire(router, id: "skill-list", events: [.click, .change]) { event in await self.handleSkillList(event) }
+        wire(router, id: "skill-create-form", events: [.submit]) { event in await self.handleSkillCreateForm(event) }
+        wire(router, id: "skill-cancel", events: [.click]) { event in await self.handleSkillCancel(event) }
+        wire(router, id: "side-tab-chips", events: [.click]) { event in await self.handleSideTabChips(event) }
+        wire(router, id: "sidebar-tab-order", events: [.change]) { event in await self.handleSidebarTabOrder(event) }
+        wire(router, id: "skill-edit", events: [.click]) { event in await self.handleSkillEdit(event) }
+        wire(router, id: "skill-delete", events: [.click]) { event in await self.handleSkillDelete(event) }
+        wire(router, id: "sk-edit-form", events: [.submit, .click]) { event in await self.handleSkEditForm(event) }
+        wire(router, id: "skill-name-input", events: [.input]) { event in await self.handleSkillNameInput(event) }
+        wireFragments(router, id: "skill-cat-input", events: [.input]) { event in await self.handleSkillCatInput(event) }
+        wire(router, id: "skill-desc-input", events: [.input]) { event in await self.handleSkillDescInput(event) }
+        wireFragments(router, id: "skill-content-input", events: [.input]) { event in await self.handleSkillContentInput(event) }
+    }
+
     func handleSkillNew(_ event: EventData) async -> HandlerOutcome {
         await self.app.setCreateSkill(true)
         return await self.changed()
     }
 
-    @Wired("skill-search-input", events: [.input])
     func handleSkillSearchInput(_ event: EventData) async -> HandlerOutcome {
         await self.app.setSkillFilter(event.string("value") ?? "")
         return await self.changed()
     }
 
-    @Wired("tool-search-input", events: [.input])
     func handleToolSearchInput(_ event: EventData) async -> HandlerOutcome {
         await self.app.setToolFilter(event.string("value") ?? "")
         return await self.changed()
     }
 
-    @Wired("skill-list", events: [.click, .change])
     func handleSkillList(_ event: EventData) async -> HandlerOutcome {
         // Clicks resolve the row from targetId (the id inside the boundary);
         // a checkbox change carries no targetId, so the row identity rides
@@ -1859,7 +1913,6 @@ extension Controller {
         return await self.skillListAction(tid, checked: event.checked)
     }
 
-    @Wired("skill-create-form", events: [.submit])
     func handleSkillCreateForm(_ event: EventData) async -> HandlerOutcome {
         let name = (event.string("skill-name-input") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let cat = (event.string("skill-cat-input") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1868,13 +1921,11 @@ extension Controller {
         return await self.createSkill(name: name, desc: desc, content: content, category: cat)
     }
 
-    @Wired("skill-cancel", events: [.click])
     func handleSkillCancel(_ event: EventData) async -> HandlerOutcome {
         await self.app.setCreateSkill(false)
         return await self.changed()
     }
 
-    @Wired("side-tab-chips", events: [.click])
     func handleSideTabChips(_ event: EventData) async -> HandlerOutcome {
         let tid = event.string("targetId") ?? ""
         guard tid.hasPrefix("st-") else { return .fragments([]) }
@@ -1886,7 +1937,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("sidebar-tab-order", events: [.change])
     func handleSidebarTabOrder(_ event: EventData) async -> HandlerOutcome {
         // 2.6.0 reorder: the engine writes the ids of the chips it moved, and a
         // chip's id is its wire identity (`st-<base64url key>`), so decode it
@@ -1902,13 +1952,11 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("skill-edit", events: [.click])
     func handleSkillEdit(_ event: EventData) async -> HandlerOutcome {
         await self.app.startSkillEdit()
         return await self.changed()
     }
 
-    @Wired("skill-delete", events: [.click])
     func handleSkillDelete(_ event: EventData) async -> HandlerOutcome {
         // The handler (`deleteSkill`) has existed all along with no trigger
         // rendered anywhere: the detail pane's trash button is that trigger,
@@ -1920,7 +1968,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("sk-edit-form", events: [.submit, .click])
     func handleSkEditForm(_ event: EventData) async -> HandlerOutcome {
         // Clicks on form children (the id-less Save button resolves to the
         // form) carry NO field values: only handle the named action
@@ -1940,7 +1987,6 @@ extension Controller {
         return await self.saveSkill(original: orig, name: name, category: cat, desc: desc, content: content)
     }
 
-    @Wired("skill-name-input", events: [.input])
     func handleSkillNameInput(_ event: EventData) async -> HandlerOutcome {
         await self.app.storeFormValue("skill-name-input", event.string("value") ?? "")
         // UX-26: clear the inline error as the user types in a field —
@@ -1953,13 +1999,11 @@ extension Controller {
         return .fragments([])
     }
 
-    @Wired("skill-cat-input", events: [.input])
     func handleSkillCatInput(_ event: EventData) async -> [FragmentUpdate] {
         await self.app.storeFormValue("skill-cat-input", event.string("value") ?? "")
         return []
     }
 
-    @Wired("skill-desc-input", events: [.input])
     func handleSkillDescInput(_ event: EventData) async -> HandlerOutcome {
         await self.app.storeFormValue("skill-desc-input", event.string("value") ?? "")
         if await self.app.clearSkillCreateError(for: "skill-desc-input") {
@@ -1968,22 +2012,33 @@ extension Controller {
         return .fragments([])
     }
 
-    @Wired("skill-content-input", events: [.input])
     func handleSkillContentInput(_ event: EventData) async -> [FragmentUpdate] {
         await self.app.storeFormValue("skill-content-input", event.string("value") ?? "")
         return []
     }
 }
 
-@WireGroup("profiles")
 extension Controller {
-    @Wired("profile-new", events: [.click])
+
+    func wireGroup_profiles(_ router: EventRouter) {
+        wire(router, id: "profile-new", events: [.click]) { event in await self.handleProfileNew(event) }
+        wire(router, id: "profile-create-form", events: [.submit]) { event in await self.handleProfileCreateForm(event) }
+        wire(router, id: "pcs-toggle", events: [.click]) { event in await self.handlePcsToggle(event) }
+        wire(router, id: "pcs", events: [.click]) { event in await self.handlePcsPick(event) }
+        wire(router, id: "pcs-rm", events: [.click]) { event in await self.handlePcsRm(event) }
+        wireFragments(router, id: "profile-name-input", events: [.input]) { event in await self.handleProfileNameInput(event) }
+        wireFragments(router, id: "profile-title-input", events: [.input]) { event in await self.handleProfileTitleInput(event) }
+        wireFragments(router, id: "profile-desc-input", events: [.input]) { event in await self.handleProfileDescInput(event) }
+        wire(router, id: "profile-cancel", events: [.click]) { event in await self.handleProfileCancel(event) }
+        wire(router, id: "profile-list", events: [.click]) { event in await self.handleProfileList(event) }
+        wire(router, id: "profile-skills", events: [.change]) { event in await self.handleProfileSkills(event) }
+    }
+
     func handleProfileNew(_ event: EventData) async -> HandlerOutcome {
         await self.app.setCreateProfile(true)
         return await self.changed()
     }
 
-    @Wired("profile-create-form", events: [.submit])
     func handleProfileCreateForm(_ event: EventData) async -> HandlerOutcome {
         let name = (event.string("profile-name-input") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let title = event.string("profile-title-input") ?? ""
@@ -1995,13 +2050,11 @@ extension Controller {
         )
     }
 
-    @Wired("pcs-toggle", events: [.click])
     func handlePcsToggle(_ event: EventData) async -> HandlerOutcome {
         await self.app.setProfileSkillsPickerOpen(!(await self.app.profileSkillsPickerOpen))
         return await self.changed()
     }
 
-    @Wired("pcs", events: [.click])
     func handlePcsPick(_ event: EventData) async -> HandlerOutcome {
         guard let tid = event.string("targetId"), tid.hasPrefix("pcs-pick-") else { return .fragments([]) }
         guard let name = dec(String(tid.dropFirst("pcs-pick-".count))) else { return .fragments([]) }
@@ -2010,7 +2063,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("pcs-rm", events: [.click])
     func handlePcsRm(_ event: EventData) async -> HandlerOutcome {
         guard let tid = event.string("targetId"), tid.hasPrefix("pcs-rm-") else { return .fragments([]) }
         guard let name = dec(String(tid.dropFirst("pcs-rm-".count))) else { return .fragments([]) }
@@ -2018,38 +2070,32 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("profile-name-input", events: [.input])
     func handleProfileNameInput(_ event: EventData) async -> [FragmentUpdate] {
         await self.app.storeFormValue("profile-name-input", event.string("value") ?? "")
         return []
     }
 
-    @Wired("profile-title-input", events: [.input])
     func handleProfileTitleInput(_ event: EventData) async -> [FragmentUpdate] {
         await self.app.storeFormValue("profile-title-input", event.string("value") ?? "")
         return []
     }
 
-    @Wired("profile-desc-input", events: [.input])
     func handleProfileDescInput(_ event: EventData) async -> [FragmentUpdate] {
         await self.app.storeFormValue("profile-desc-input", event.string("value") ?? "")
         return []
     }
 
-    @Wired("profile-cancel", events: [.click])
     func handleProfileCancel(_ event: EventData) async -> HandlerOutcome {
         await self.app.setCreateProfile(false)
         await self.app.setEditingProfile(nil)
         return await self.changed()
     }
 
-    @Wired("profile-list", events: [.click])
     func handleProfileList(_ event: EventData) async -> HandlerOutcome {
         guard let tid = event.string("targetId") else { return .fragments([]) }
         return await self.profileListAction(tid)
     }
 
-    @Wired("profile-skills", events: [.change])
     func handleProfileSkills(_ event: EventData) async -> HandlerOutcome {
         let tid = event.string("targetId") ?? event.string("value") ?? ""
         guard tid.hasPrefix("ps-") else { return .fragments([]) }
@@ -2063,9 +2109,17 @@ extension Controller {
     }
 }
 
-@WireGroup("chatmenu")
 extension Controller {
-    @Wired("chat-menu", events: [.click, .submit])
+
+    func wireGroup_chatmenu(_ router: EventRouter) {
+        wire(router, id: "chat-menu", events: [.click, .submit]) { event in await self.handleChatMenu(event) }
+        wire(router, id: "modal", events: [.click]) { event in await self.handleModal(event) }
+        wire(router, id: "chat-showarch", events: [.click]) { event in await self.handleChatShowArch(event) }
+        wire(router, id: "chat-clear-empty", events: [.click]) { event in await self.handleChatClearEmpty(event) }
+        wire(router, id: "outline-toggle", events: [.click]) { event in await self.handleOutlineToggle(event) }
+        wire(router, id: "outline-close", events: [.click]) { event in await self.handleOutlineClose(event) }
+    }
+
     func handleChatMenu(_ event: EventData) async -> HandlerOutcome {
         if event.event == "submit" {
             guard let sid = event.string("rename-id"), let name = event.string("rename-name") else { return .fragments([]) }
@@ -2140,7 +2194,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("modal", events: [.click])
     func handleModal(_ event: EventData) async -> HandlerOutcome {
         // One dialog, one dispatch: `activeConfirm` exposes whichever
         // destructive action is armed (profile / chat keep their original
@@ -2215,13 +2268,11 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("chat-showarch", events: [.click])
     func handleChatShowArch(_ event: EventData) async -> HandlerOutcome {
         await self.app.setShowArchived(!self.app.showArchived)
         return await self.changed()
     }
 
-    @Wired("chat-clear-empty", events: [.click])
     func handleChatClearEmpty(_ event: EventData) async -> HandlerOutcome {
         let n = await self.app.emptyDraftCount()
         guard n > 0 else { return await self.changed() }
@@ -2234,28 +2285,29 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("outline-toggle", events: [.click])
     func handleOutlineToggle(_ event: EventData) async -> HandlerOutcome {
         await self.app.toggleOutline()
         return await self.changed()
     }
 
-    @Wired("outline-close", events: [.click])
     func handleOutlineClose(_ event: EventData) async -> HandlerOutcome {
         await self.app.closeOutline()
         return await self.changed()
     }
 }
 
-@WireGroup("message_actions")
 extension Controller {
+
+    func wireGroup_message_actions(_ router: EventRouter) {
+        wire(router, id: "msg-actions", events: [.click]) { event in await self.handleMessageAction(event) }
+    }
+
     /// The footer actions under a message.
     ///
     /// copy never arrives here — the engine owns `[data-copy]`, so a copy
     /// click carries no `targetId` this wire can act on. the server actions do:
     /// `fork-<session>.<index>` and `regen-<session>.<index>` name the
     /// conversation and the cut point.
-    @Wired("msg-actions", events: [.click])
     func handleMessageAction(_ event: EventData) async -> HandlerOutcome {
         guard let targetID = event.string("targetId") else { return .fragments([]) }
         if let target = MessageAction.forkTarget(in: targetID) {
@@ -2307,85 +2359,92 @@ extension Controller {
     }
 }
 
-@WireGroup("workspaces")
 extension Controller {
-    @Wired("ws-new", events: [.click])
+
+    func wireGroup_workspaces(_ router: EventRouter) {
+        wire(router, id: "ws-new", events: [.click]) { event in await self.handleWsNew(event) }
+        wire(router, id: "ws-create-form", events: [.submit]) { event in await self.handleWsCreateForm(event) }
+        wireFragments(router, id: "ws-name-input", events: [.input]) { event in await self.handleWsNameInput(event) }
+        wireFragments(router, id: "ws-path-input", events: [.input]) { event in await self.handleWsPathInput(event) }
+        wire(router, id: "ws-cancel", events: [.click]) { event in await self.handleWsCancel(event) }
+        wire(router, id: "workspace-list", events: [.click]) { event in await self.handleWorkspaceList(event) }
+    }
+
     func handleWsNew(_ event: EventData) async -> HandlerOutcome {
         await self.app.openWorkspaceCreate(forChat: false)
         return await self.changed()
     }
 
-    @Wired("ws-create-form", events: [.submit])
     func handleWsCreateForm(_ event: EventData) async -> HandlerOutcome {
         let name = event.string("ws-name-input") ?? ""
         let path = event.string("ws-path-input") ?? ""
         return await self.createWorkspace(name: name, path: path)
     }
 
-    @Wired("ws-name-input", events: [.input])
     func handleWsNameInput(_ event: EventData) async -> [FragmentUpdate] {
         await self.app.storeFormValue("ws-name-input", event.string("value") ?? "")
         return []
     }
 
-    @Wired("ws-path-input", events: [.input])
     func handleWsPathInput(_ event: EventData) async -> [FragmentUpdate] {
         await self.app.storeFormValue("ws-path-input", event.string("value") ?? "")
         return []
     }
 
-    @Wired("ws-cancel", events: [.click])
     func handleWsCancel(_ event: EventData) async -> HandlerOutcome {
         await self.app.closeWorkspaceCreate()
         return await self.changed()
     }
 
-    @Wired("workspace-list", events: [.click])
     func handleWorkspaceList(_ event: EventData) async -> HandlerOutcome {
         guard let tid = event.string("targetId") else { return .fragments([]) }
         return await self.workspaceListAction(tid)
     }
 }
 
-@WireGroup("mcp")
 extension Controller {
-    @Wired("mcp-add", events: [.click])
+
+    func wireGroup_mcp(_ router: EventRouter) {
+        wire(router, id: "mcp-add", events: [.click]) { event in await self.handleMcpAdd(event) }
+        wire(router, id: "mcp-cancel", events: [.click]) { event in await self.handleMcpCancel(event) }
+        wireFragments(router, id: "mcp-name-input", events: [.input]) { event in await self.handleMcpNameInput(event) }
+        wireFragments(router, id: "mcp-command-input", events: [.input]) { event in await self.handleMcpCommandInput(event) }
+        wireFragments(router, id: "mcp-args-input", events: [.input]) { event in await self.handleMcpArgsInput(event) }
+        wireFragments(router, id: "mcp-env-input", events: [.input]) { event in await self.handleMcpEnvInput(event) }
+        wire(router, id: "mcp-form", events: [.submit]) { event in await self.handleMcpForm(event) }
+        wire(router, id: "mcp-list", events: [.click]) { event in await self.handleMcpList(event) }
+    }
+
     func handleMcpAdd(_ event: EventData) async -> HandlerOutcome {
         await self.app.openMCPAdd()
         return await self.changed()
     }
 
-    @Wired("mcp-cancel", events: [.click])
     func handleMcpCancel(_ event: EventData) async -> HandlerOutcome {
         await self.app.closeMCPForm()
         return await self.changed()
     }
 
-    @Wired("mcp-name-input", events: [.input])
     func handleMcpNameInput(_ event: EventData) async -> [FragmentUpdate] {
         await self.app.storeFormValue("mcp-name-input", event.string("value") ?? "")
         return []
     }
 
-    @Wired("mcp-command-input", events: [.input])
     func handleMcpCommandInput(_ event: EventData) async -> [FragmentUpdate] {
         await self.app.storeFormValue("mcp-command-input", event.string("value") ?? "")
         return []
     }
 
-    @Wired("mcp-args-input", events: [.input])
     func handleMcpArgsInput(_ event: EventData) async -> [FragmentUpdate] {
         await self.app.storeFormValue("mcp-args-input", event.string("value") ?? "")
         return []
     }
 
-    @Wired("mcp-env-input", events: [.input])
     func handleMcpEnvInput(_ event: EventData) async -> [FragmentUpdate] {
         await self.app.storeFormValue("mcp-env-input", event.string("value") ?? "")
         return []
     }
 
-    @Wired("mcp-form", events: [.submit])
     func handleMcpForm(_ event: EventData) async -> HandlerOutcome {
         return await self.saveMCPServer(
             name: event.string("mcp-name-input") ?? "",
@@ -2394,16 +2453,19 @@ extension Controller {
             envText: event.string("mcp-env-input") ?? "")
     }
 
-    @Wired("mcp-list", events: [.click])
     func handleMcpList(_ event: EventData) async -> HandlerOutcome {
         guard let tid = event.string("targetId") else { return .fragments([]) }
         return await self.mcpListAction(tid)
     }
 }
 
-@WireGroup("plugins")
 extension Controller {
-    @Wired("plugin-toggle", events: [.change])
+
+    func wireGroup_plugins(_ router: EventRouter) {
+        wire(router, id: "plugin-toggle", events: [.change]) { event in await self.handlePluginToggle(event) }
+        wire(router, id: "plugin-rescan", events: [.click]) { event in await self.handlePluginRescan(event) }
+    }
+
     func handlePluginToggle(_ event: EventData) async -> HandlerOutcome {
         let tid = event.string("targetId") ?? event.string("value") ?? ""
         guard tid.hasPrefix("plgl-") else { return .fragments([]) }
@@ -2413,7 +2475,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("plugin-rescan", events: [.click])
     func handlePluginRescan(_ event: EventData) async -> HandlerOutcome {
         await self.app.refreshPlugins()
         return await self.changed()
@@ -2431,10 +2492,10 @@ extension Controller {
 
     private func wireChat(_ router: EventRouter) {
         wireGroup_chat(router)
-        // `cat-pick` stays hand-written: it carries `contextmenu`, which is not
-        // an `HTMLEvent` case, so the `@Wired` macro cannot express it. It is
-        // the only remaining literal-id `wire` site in this function.
-        wire(router, id: "cat-pick", events: ["click", "contextmenu"]) { event in
+        // `cat-pick` stays hand-written: it is the only literal-id `wire` site
+        // in this function, and its `click`/`contextmenu` arms share a body
+        // through the string-event overload.
+        wire(router, id: "cat-pick", events: Set<String>(["click", "contextmenu"])) { event in
             guard let tid = event.string("targetId") else { return .fragments([]) }
             if event.event == "contextmenu" {
                 // Right-click on a category chip opens its edit menu.
@@ -3145,16 +3206,57 @@ extension Controller {
 
 // The settings surface used to be split across two extensions because the
 // file's first settings block was already long. The 24-handler `settings` group
-// now registers at render time; the remaining `settings_admin` group keeps the
-// annotation, and `wireSettings` wires it. Without the annotation these 32
-// `@Wired` markers expand to nothing and the handlers are never registered.
-@WireGroup("settings_admin")
+// now registers at render time; the remaining `settings_admin` group keeps its
+// explicit registrar, and `wireSettings` wires it. Without that registrar these
+// handlers have no registration at all — there is no annotation to fall back on.
 extension Controller {
+
+    func wireGroup_settings_admin(_ router: EventRouter) {
+        wire(router, id: "storage-edit", events: [.click]) { event in await self.handleStorageEdit(event) }
+        wire(router, id: "storage-del", events: [.click]) { event in await self.handleStorageDel(event) }
+        wire(router, id: "storage-cancel-edit", events: [.click]) { event in await self.handleStorageCancelEdit(event) }
+        wire(router, id: "ap-skills-global", events: [.change]) { event in await self.handleApSkillsGlobal(event) }
+        wire(router, id: "ap-profile-global", events: [.change]) { event in await self.handleApProfileGlobal(event) }
+        wire(router, id: "ap-skill-locks", events: [.change]) { event in await self.handleApSkillLocks(event) }
+        wire(router, id: "ap-profilefile-locks", events: [.change]) { event in await self.handleApProfileFileLocks(event) }
+        wire(router, id: "al-max-turns", events: [.change]) { event in await self.handleAlMaxTurns(event) }
+        wire(router, id: "al-max-turns-unlimited", events: [.change]) { event in await self.handleAlMaxTurnsUnlimited(event) }
+        wire(router, id: "al-tool-cap", events: [.change]) { event in await self.handleAlToolCap(event) }
+        wire(router, id: "al-tool-cap-unlimited", events: [.change]) { event in await self.handleAlToolCapUnlimited(event) }
+        wire(router, id: "al-turn-duration", events: [.change]) { event in await self.handleAlTurnDuration(event) }
+        wire(router, id: "al-turn-duration-unlimited", events: [.change]) { event in await self.handleAlTurnDurationUnlimited(event) }
+        wire(router, id: "modelcfg-add-form", events: [.submit]) { event in await self.handleModelCfgAddForm(event) }
+        wire(router, id: "modelcfg-list", events: [.click]) { event in await self.handleModelCfgList(event) }
+        wire(router, id: "modelcfg-edit-form", events: [.submit]) { event in await self.handleModelCfgEditForm(event) }
+        wire(router, id: "mc-edit-cancel", events: [.click]) { event in await self.handleModelCfgEditCancel(event) }
+        wire(router, id: "kanban", events: [.click, .submit]) { event in await self.handleKanban(event) }
+        wire(router, id: "kb-addcol", events: [.click]) { event in await self.handleKbAddCol(event) }
+        wire(router, id: "kb-addlane", events: [.click]) { event in await self.handleKbAddLane(event) }
+        wire(router, id: "kb-addcol-form", events: [.submit, .click]) { event in await self.handleKbAddColForm(event) }
+        wire(router, id: "kb-addlane-form", events: [.submit, .click]) { event in await self.handleKbAddLaneForm(event) }
+        wire(router, id: "kb-lane-ren-form", events: [.submit, .click]) { event in await self.handleKbLaneRenForm(event) }
+        wire(router, id: "kb-addboard", events: [.click]) { event in await self.handleKbAddBoard(event) }
+        wire(router, id: "kb-board-form", events: [.submit, .click]) { event in await self.handleKbBoardForm(event) }
+        wire(router, id: "kb-board-ren-form", events: [.submit, .click]) { event in await self.handleKbBoardRenForm(event) }
+        wire(router, id: "kb-addcard-form", events: [.submit, .click]) { event in await self.handleKbAddCardForm(event) }
+        wire(router, id: "memory", events: [.click]) { event in await self.handleMemory(event) }
+        wire(router, id: "mem-edit", events: [.click]) { event in await self.handleMemEdit(event) }
+        wire(router, id: "mem-save-form", events: [.submit, .click]) { event in await self.handleMemSaveForm(event) }
+        wire(router, id: "workspace", events: [.click, .custom("upload-complete")]) { event in await self.handleWorkspace(event) }
+        wire(router, id: "ws-drop", events: [.custom("upload-complete")]) { event in await self.handleWsDrop(event) }
+        wire(router, id: "ws-new-form", events: [.submit, .click]) { event in await self.handleWsNewForm(event) }
+        wireFragments(router, id: "mc-name", events: [.input]) { event in await self.handleMcName(event) }
+        wireFragments(router, id: "mc-model", events: [.input]) { event in await self.handleMcModel(event) }
+        wireFragments(router, id: "mc-provider", events: [.input]) { event in await self.handleMcProvider(event) }
+        wireFragments(router, id: "mc-baseurl", events: [.input]) { event in await self.handleMcBaseUrl(event) }
+        wireFragments(router, id: "mc-apikey", events: [.input]) { event in await self.handleMcApiKey(event) }
+        wireFragments(router, id: "mc-ctx", events: [.input]) { event in await self.handleMcCtx(event) }
+        wireFragments(router, id: "mc-maxtok", events: [.input]) { event in await self.handleMcMaxTok(event) }
+    }
 
     /// the storage row's edit control. the row carries `storage-edit-<base64url id>`
     /// as its id, so the handler reads the connection id off `targetId` — the shape
     /// the typed action family replaced, restored when no-webui removed the family.
-    @Wired("storage-edit", events: [.click])
     func handleStorageEdit(_ event: EventData) async -> HandlerOutcome {
         guard let tid = event.string("targetId"),
               let cid = dec(String(tid.dropFirst("storage-edit-".count))) else { return .fragments([]) }
@@ -3163,7 +3265,6 @@ extension Controller {
     }
 
     /// the storage row's remove control; the confirmation is the row's own hint.
-    @Wired("storage-del", events: [.click])
     func handleStorageDel(_ event: EventData) async -> HandlerOutcome {
         guard let tid = event.string("targetId"),
               let cid = dec(String(tid.dropFirst("storage-del-".count))) else { return .fragments([]) }
@@ -3172,13 +3273,11 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("storage-cancel-edit", events: [.click])
     func handleStorageCancelEdit(_ event: EventData) async -> HandlerOutcome {
         await self.app.cancelStorageEdit()
         return await self.changed()
     }
 
-    @Wired("ap-skills-global", events: [.change])
     func handleApSkillsGlobal(_ event: EventData) async -> HandlerOutcome {
         let on = event.checked == true
         await self.app.updateAgentPowers { $0.skillsManage = on }
@@ -3188,7 +3287,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("ap-profile-global", events: [.change])
     func handleApProfileGlobal(_ event: EventData) async -> HandlerOutcome {
         let on = event.checked == true
         await self.app.updateAgentPowers { $0.profileEdit = on }
@@ -3198,7 +3296,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("ap-skill-locks", events: [.change])
     func handleApSkillLocks(_ event: EventData) async -> HandlerOutcome {
         let tid = event.string("targetId") ?? event.string("value") ?? ""
         guard tid.hasPrefix("ap-skill-lock-") else { return .fragments([]) }
@@ -3215,7 +3312,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("ap-profilefile-locks", events: [.change])
     func handleApProfileFileLocks(_ event: EventData) async -> HandlerOutcome {
         let tid = event.string("targetId") ?? event.string("value") ?? ""
         guard tid.hasPrefix("ap-profilefile-lock-") else { return .fragments([]) }
@@ -3232,7 +3328,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("al-max-turns", events: [.change])
     func handleAlMaxTurns(_ event: EventData) async -> HandlerOutcome {
         guard let v = Int(event.string("value") ?? ""), v > 0 else { return .fragments([]) }
         await self.app.setToolIterationLimit(.bounded(v))
@@ -3240,7 +3335,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("al-max-turns-unlimited", events: [.change])
     func handleAlMaxTurnsUnlimited(_ event: EventData) async -> HandlerOutcome {
         let on = event.checked == true
         if on {
@@ -3254,7 +3348,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("al-tool-cap", events: [.change])
     func handleAlToolCap(_ event: EventData) async -> HandlerOutcome {
         guard let v = Int(event.string("value") ?? ""), v > 0 else { return .fragments([]) }
         await self.app.setToolLoopCap(.bounded(v))
@@ -3262,7 +3355,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("al-tool-cap-unlimited", events: [.change])
     func handleAlToolCapUnlimited(_ event: EventData) async -> HandlerOutcome {
         let on = event.checked == true
         if on {
@@ -3276,7 +3368,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("al-turn-duration", events: [.change])
     func handleAlTurnDuration(_ event: EventData) async -> HandlerOutcome {
         guard let v = Int(event.string("value") ?? ""), v > 0 else { return .fragments([]) }
         await self.app.setTurnDuration(.bounded(v))
@@ -3284,7 +3375,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("al-turn-duration-unlimited", events: [.change])
     func handleAlTurnDurationUnlimited(_ event: EventData) async -> HandlerOutcome {
         let on = event.checked == true
         if on {
@@ -3298,7 +3388,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("modelcfg-add-form", events: [.submit])
     func handleModelCfgAddForm(_ event: EventData) async -> HandlerOutcome {
         let name = (event.string("mc-name") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let model = (event.string("mc-model") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -3313,7 +3402,6 @@ extension Controller {
         return await self.addModelConfig(name: name, model: model, provider: provider, baseURL: base, apiKey: key, contextLength: ctx, maxOutputTokens: maxtok, compressionBudget: budget, reasoningEffort: effort)
     }
 
-    @Wired("modelcfg-list", events: [.click])
     func handleModelCfgList(_ event: EventData) async -> HandlerOutcome {
         guard let tid = event.string("targetId") else { return .fragments([]) }
         return await self.modelConfigAction(tid)
@@ -3322,7 +3410,6 @@ extension Controller {
     /// The edit form's save. The form's field names are the submit payload keys
     /// the engine builds (`extractFormData` keys by `name`), so a renamed field
     /// silently kills Save — the contract test pins them.
-    @Wired("modelcfg-edit-form", events: [.submit])
     func handleModelCfgEditForm(_ event: EventData) async -> HandlerOutcome {
         guard let original = await self.app.editingModelConfig else { return .fragments([]) }
         let draft = ModelConfigDraft(
@@ -3343,13 +3430,11 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("mc-edit-cancel", events: [.click])
     func handleModelCfgEditCancel(_ event: EventData) async -> HandlerOutcome {
         await self.app.closeModelConfigEdit()
         return await self.changed()
     }
 
-    @Wired("kanban", events: [.click, .submit])
     func handleKanban(_ event: EventData) async -> HandlerOutcome {
         if event.event == "submit" {
             // both inline-edit forms ride this wire: the column form carries
@@ -3370,19 +3455,16 @@ extension Controller {
         return await self.kanbanAction(tid)
     }
 
-    @Wired("kb-addcol", events: [.click])
     func handleKbAddCol(_ event: EventData) async -> HandlerOutcome {
         await self.app.setAddingColumn(!self.app.addingColumn)
         return await self.changed()
     }
 
-    @Wired("kb-addlane", events: [.click])
     func handleKbAddLane(_ event: EventData) async -> HandlerOutcome {
         await self.app.setAddingLane(!self.app.addingLane)
         return await self.changed()
     }
 
-    @Wired("kb-addcol-form", events: [.submit, .click])
     func handleKbAddColForm(_ event: EventData) async -> HandlerOutcome {
         if event.event == "submit" {
             let name = event.string("kb-addcol-name") ?? ""
@@ -3399,7 +3481,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("kb-addlane-form", events: [.submit, .click])
     func handleKbAddLaneForm(_ event: EventData) async -> HandlerOutcome {
         if event.event == "submit" {
             await self.app.addKanbanLane(named: event.string("kb-addlane-name") ?? "")
@@ -3410,7 +3491,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("kb-lane-ren-form", events: [.submit, .click])
     func handleKbLaneRenForm(_ event: EventData) async -> HandlerOutcome {
         if event.event == "submit" {
             let id = event.string("kb-lane-ren-id") ?? ""
@@ -3423,13 +3503,11 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("kb-addboard", events: [.click])
     func handleKbAddBoard(_ event: EventData) async -> HandlerOutcome {
         await self.app.setAddingBoard(!self.app.addingBoard)
         return await self.changed()
     }
 
-    @Wired("kb-board-form", events: [.submit, .click])
     func handleKbBoardForm(_ event: EventData) async -> HandlerOutcome {
         if event.event == "submit" {
             await self.app.addKanbanBoard(name: event.string("kb-board-name") ?? "")
@@ -3441,7 +3519,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("kb-board-ren-form", events: [.submit, .click])
     func handleKbBoardRenForm(_ event: EventData) async -> HandlerOutcome {
         if event.event == "submit" {
             let id = event.string("kb-board-ren-id") ?? ""
@@ -3454,7 +3531,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("kb-addcard-form", events: [.submit, .click])
     func handleKbAddCardForm(_ event: EventData) async -> HandlerOutcome {
         if event.event == "submit" {
             let title = event.string("kb-addcard-name") ?? ""
@@ -3469,7 +3545,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("memory", events: [.click])
     func handleMemory(_ event: EventData) async -> HandlerOutcome {
         guard let tid = event.string("targetId") else { return .fragments([]) }
         if tid.hasPrefix("mem-open-") {
@@ -3482,13 +3557,11 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("mem-edit", events: [.click])
     func handleMemEdit(_ event: EventData) async -> HandlerOutcome {
         await self.app.startMemoryEdit()
         return await self.changed()
     }
 
-    @Wired("mem-save-form", events: [.submit, .click])
     func handleMemSaveForm(_ event: EventData) async -> HandlerOutcome {
         if event.event == "submit" {
             let key = event.string("mem-key") ?? "memory"
@@ -3519,7 +3592,6 @@ extension Controller {
     // collapse tab's click), so its `upload-complete` arrives here: the file is
     // already on disk — the tree cache was cleared by the route — and the server
     // has only to render.
-    @Wired("workspace", events: [.click, .custom("upload-complete")])
     func handleWorkspace(_ event: EventData) async -> HandlerOutcome {
         if event.event == "upload-complete" { return await self.changed() }
         guard let tid = event.string("targetId") else { return .fragments([]) }
@@ -3530,12 +3602,10 @@ extension Controller {
     /// route wrote the file and cleared the tree cache; an HTTP route returns no
     /// `FragmentUpdate`, so the zone's `upload-complete` is the only thing that
     /// repaints the panel. No payload work, one render.
-    @Wired("ws-drop", events: [.custom("upload-complete")])
     func handleWsDrop(_ event: EventData) async -> HandlerOutcome {
         return await self.changed()
     }
 
-    @Wired("ws-new-form", events: [.submit, .click])
     func handleWsNewForm(_ event: EventData) async -> HandlerOutcome {
         if event.event == "submit" {
             let name = event.string("ws-new-name") ?? ""
@@ -3549,43 +3619,36 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("mc-name", events: [.input])
     func handleMcName(_ event: EventData) async -> [FragmentUpdate] {
         await self.app.storeFormValue("mc-name", event.string("value") ?? "")
         return []
     }
 
-    @Wired("mc-model", events: [.input])
     func handleMcModel(_ event: EventData) async -> [FragmentUpdate] {
         await self.app.storeFormValue("mc-model", event.string("value") ?? "")
         return []
     }
 
-    @Wired("mc-provider", events: [.input])
     func handleMcProvider(_ event: EventData) async -> [FragmentUpdate] {
         await self.app.storeFormValue("mc-provider", event.string("value") ?? "")
         return []
     }
 
-    @Wired("mc-baseurl", events: [.input])
     func handleMcBaseUrl(_ event: EventData) async -> [FragmentUpdate] {
         await self.app.storeFormValue("mc-baseurl", event.string("value") ?? "")
         return []
     }
 
-    @Wired("mc-apikey", events: [.input])
     func handleMcApiKey(_ event: EventData) async -> [FragmentUpdate] {
         await self.app.storeFormValue("mc-apikey", event.string("value") ?? "")
         return []
     }
 
-    @Wired("mc-ctx", events: [.input])
     func handleMcCtx(_ event: EventData) async -> [FragmentUpdate] {
         await self.app.storeFormValue("mc-ctx", event.string("value") ?? "")
         return []
     }
 
-    @Wired("mc-maxtok", events: [.input])
     func handleMcMaxTok(_ event: EventData) async -> [FragmentUpdate] {
         await self.app.storeFormValue("mc-maxtok", event.string("value") ?? "")
         return []
@@ -3731,10 +3794,22 @@ extension Controller {
     }
 }
 
-@WireGroup("kanban_agent")
 extension Controller {
 
-    @Wired("kanban", events: [.click])
+    func wireGroup_kanban_agent(_ router: EventRouter) {
+        wire(router, id: "kanban", events: [.click]) { event in await self.handleKbaClick(event) }
+        wire(router, id: "kba-pop-close", events: [.click]) { event in await self.handleKbaPopClose(event) }
+        wire(router, id: "kba-sheet-close", events: [.click]) { event in await self.handleKbaSheetClose(event) }
+        wire(router, id: "kba-col-form", events: [.submit]) { event in await self.handleKbaColForm(event) }
+        wire(router, id: "kba-newboard-form", events: [.submit]) { event in await self.handleKbaNewBoardForm(event) }
+        wire(router, id: "cards-tab", events: [.click]) { event in await self.handleCardsTab(event) }
+        wire(router, id: "kba-lane-form", events: [.submit]) { event in await self.handleKbaLaneForm(event) }
+        wire(router, id: "kba-card-form", events: [.submit]) { event in await self.handleKbaCardForm(event) }
+        wire(router, id: "kba-root-form", events: [.submit]) { event in await self.handleKbaRootForm(event) }
+        wire(router, id: "kba-settings-form", events: [.submit]) { event in await self.handleKbaSettings(event) }
+        wire(router, id: "kba-sheet", events: [.click]) { event in await self.handleKbaSheet(event) }
+    }
+
     func handleKbaClick(_ event: EventData) async -> HandlerOutcome {
         let tid = event.string("targetId") ?? ""
         switch tid {
@@ -3797,20 +3872,17 @@ extension Controller {
         return .fragments([])
     }
 
-    @Wired("kba-pop-close", events: [.click])
     func handleKbaPopClose(_ event: EventData) async -> HandlerOutcome {
         await self.app.kbSetPopover(nil)
         await self.app.kbSetSheet(nil)
         return await self.changed()
     }
 
-    @Wired("kba-sheet-close", events: [.click])
     func handleKbaSheetClose(_ event: EventData) async -> HandlerOutcome {
         await self.app.kbSetSheet(nil)
         return await self.changed()
     }
 
-    @Wired("kba-col-form", events: [.submit])
     func handleKbaColForm(_ event: EventData) async -> HandlerOutcome {
         let name = event.string("kba-col-name") ?? ""
         guard !name.isEmpty else { return .fragments([]) }
@@ -3830,7 +3902,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("kba-newboard-form", events: [.submit])
     func handleKbaNewBoardForm(_ event: EventData) async -> HandlerOutcome {
         let name = event.string("kba-newboard-name") ?? ""
         guard !name.isEmpty else { return .fragments([]) }
@@ -3839,7 +3910,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("cards-tab", events: [.click])
     func handleCardsTab(_ event: EventData) async -> HandlerOutcome {
         // Element ids are cards-tab-<board>-<tab>; board ids are slugified
         // (enc) so the suffix after the final "-" is the tab name.
@@ -3855,7 +3925,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("kba-lane-form", events: [.submit])
     func handleKbaLaneForm(_ event: EventData) async -> HandlerOutcome {
         let name = event.string("kba-lane-name") ?? ""
         guard !name.isEmpty else { return .fragments([]) }
@@ -3866,7 +3935,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("kba-card-form", events: [.submit])
     func handleKbaCardForm(_ event: EventData) async -> HandlerOutcome {
         await self.app.kbSetPopover(nil)
         guard let goal = event.string("kba-card-goal"), !goal.trimmingCharacters(in: .whitespaces).isEmpty,
@@ -3883,7 +3951,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("kba-root-form", events: [.submit])
     func handleKbaRootForm(_ event: EventData) async -> HandlerOutcome {
         let title = event.string("kba-root-title") ?? ""
         let dod = event.string("kba-root-dod") ?? ""
@@ -3899,7 +3966,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("kba-settings-form", events: [.submit])
     func handleKbaSettings(_ event: EventData) async -> HandlerOutcome {
         await self.app.kbSetPopover(nil)
         await self.app.kbApply { doc in
@@ -3913,7 +3979,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("kba-sheet", events: [.click])
     func handleKbaSheet(_ event: EventData) async -> HandlerOutcome {
         if event.string("targetId") == "kba-sheet-close" {
             await self.app.kbSetSheet(nil)

@@ -14,7 +14,7 @@ import WebUIState
 /// - Render-time handlers do not: they answer `HandlerOutcome.refresh` (no-webui
 ///   2.9.0), and the server re-renders the dispatch session's page against the
 ///   baseline it owns, then fans the frames out itself.
-/// - The `@Wired` host handlers do not either (no-webui 2.12.0): a handler's
+/// - The boot host handlers do not either (no-webui 2.12.0): a handler's
 ///   return type picks its registration, so a structural handler declares
 ///   `HandlerOutcome` and answers `.refresh` (`Controller.changed()`) through
 ///   `register(outcome:)`. Nothing a handler returns reaches this door.

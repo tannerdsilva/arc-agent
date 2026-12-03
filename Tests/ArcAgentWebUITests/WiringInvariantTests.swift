@@ -5,23 +5,24 @@ import WebUICore
 extension ArcWebUITestRoot {
 
     /// The invariant pin: every registration that the `Controller` installs is
-    /// produced by `@Wired`/`@WireGroup` generation, never by a literal
-    /// `wire(router, id:)` call site. The only literal-id `wire` calls that
-    /// remain are the two documented escapes (`sidebar-plugin-toggle`) plus the
-    /// `cat-pick` handler (it carries `contextmenu`, which no `HTMLEvent` case
-    /// covers). Nav is no longer among them: it registers at render time
-    /// through `controlAttributes` in `railButton`.
+    /// written out in a `wireGroup_*` registrar, never left to generation. The
+    /// only literal-id `wire` calls that remain are the two documented escapes
+    /// (`sidebar-plugin-toggle`) plus the `cat-pick` handler (its `contextmenu`
+    /// arm rides the string-event overload). Nav is no longer among them: it
+    /// registers at render time through the control's own id in `railButton`.
     ///
     /// This is the dispatch-fallback gate the plan pins at Wave 4
     /// (strict-dom's `registeredComponentIDs(in:)` + `WirePairingTests` are not
     /// yet available).
     ///
     /// The proof: drive `wireAll(router)` into a fresh router, then for every
-    /// migrated group drive the group's own `wireGroup_<g>(router)` into a
-    /// fresh router and assert the exact handler count. Deleting a `@Wired`
-    /// annotation drops exactly one group's count, so this pin turns only one
-    /// way. `wireAll` must register exactly 163: 161 generated + the two
-    /// literal escapes `sidebar-plugin-toggle` + `cat-pick`. The merged tree
+    /// group drive the group's own `wireGroup_<g>(router)` into a fresh router
+    /// and assert the exact handler count. Deleting one `wire` line from a
+    /// registrar drops exactly one group's count, so this pin turns only one
+    /// way. `wireAll` must register exactly 163: 161 unique group ids (the
+    /// `kanban` id is registered by both `settings_admin` and `kanban_agent`,
+    /// so 162 registrar lines collapse to 161 rows) + the two literal escapes
+    /// `sidebar-plugin-toggle` + `cat-pick`. The merged tree
     /// carries more than the local line's count because upstream's kanban and
     /// settings surfaces stay wired here.
     ///
@@ -209,14 +210,15 @@ extension ArcWebUITestRoot {
                     "an unregistered id must not answer — the allowlist leaks nothing")
         }
 
-        /// Prove the pin turns: `chat-new` is @Wired in source, so it answers.
-        /// The ratchet only turns one direction — `@Wired` ids cannot be untyped.
+        /// Prove the pin turns: `chat-new` is named by `wireGroup_chat`, so it
+        /// answers. The ratchet only turns one direction — a registered id
+        /// cannot be untyped.
         ///
         /// "Answers" is an outcome now (no-webui 2.12.0), not a push: the
         /// handler's return type picks the registration, so `chat-new` declares
         /// `HandlerOutcome` and answers `.refresh` — the server re-renders the
         /// dispatch session's page and the edge is never asked.
-        @Test("the ratchet turns one direction: @Wired ids cannot be untyped")
+        @Test("the ratchet turns one direction: registered ids cannot be untyped")
         func ratchetTurnsOneDirection() async throws {
             let door = Door()
             let router = EventRouter()

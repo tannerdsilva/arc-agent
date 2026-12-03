@@ -78,7 +78,7 @@ struct QueuedSendChipTests {
         let controller = Controller(app: app, push: { await edge.push($0) })
         await controller.wireAll(router)
 
-        // The composer submit crosses the real @Wired handler, dispatched the
+        // The composer submit crosses the real boot handler, dispatched the
         // way the engine would deliver it.
         let outcome = await router.dispatch(Self.submitEvent("queued while running"))
 

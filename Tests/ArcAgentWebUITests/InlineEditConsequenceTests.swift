@@ -125,7 +125,7 @@ extension ArcWebUITestRoot {
 		@Test("the emitted field names are the ones the kanban submit branch reads")
 		func wireFieldNamesAreShared() throws {
 			let actions = try source("Sources/ArcWebUI/Actions.swift")
-			#expect(actions.contains("@Wired(\"kanban\", events: [.click, .submit])"),
+			#expect(actions.contains("wire(router, id: \"kanban\", events: [.click, .submit])"),
 			        "the wire the form rides is the pre-existing kanban wire")
 			for field in ["kb-col-id", "kb-col-name", "kb-card-id", "kb-card-title"] {
 				#expect(actions.contains("event.string(\"\(field)\")"),

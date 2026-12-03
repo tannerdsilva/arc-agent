@@ -685,10 +685,17 @@ extension AppState {
 
 // MARK: - Controller wires (run queue)
 
-@WireGroup("queue")
 extension Controller {
 
-    @Wired("queue", events: [.click, .submit])
+    func wireGroup_queue(_ router: EventRouter) {
+        wire(router, id: "queue", events: [.click, .submit]) { event in await self.handleQueue(event) }
+        wire(router, id: "queue-order", events: [.change]) { event in await self.handleQueueOrder(event) }
+        wire(router, id: "queue-loop-toggle", events: [.change]) { event in await self.handleQueueLoopToggle(event) }
+        wire(router, id: "queue-loop-count", events: [.change]) { event in await self.handleQueueLoopCount(event) }
+        wire(router, id: "qpick", events: [.change]) { event in await self.handleQueuePick(event) }
+        wire(router, id: "qlink", events: [.change]) { event in await self.handleQueueLink(event) }
+    }
+
     func handleQueue(_ event: EventData) async -> HandlerOutcome {
         guard let tid = event.string("targetId") else { return .fragments([]) }
 
@@ -752,7 +759,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("queue-order", events: [.change])
     func handleQueueOrder(_ event: EventData) async -> HandlerOutcome {
         let order = (event.string("value") ?? "").split(separator: ",").map(String.init)
         guard !order.isEmpty else { return .fragments([]) }
@@ -760,19 +766,16 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("queue-loop-toggle", events: [.change])
     func handleQueueLoopToggle(_ event: EventData) async -> HandlerOutcome {
         await self.app.setQueueLoopEnabled(!(await self.app.settings.queueLoopEnabled))
         return await self.changed()
     }
 
-    @Wired("queue-loop-count", events: [.change])
     func handleQueueLoopCount(_ event: EventData) async -> HandlerOutcome {
         await self.app.setQueueLoopCount(event.string("value") ?? "")
         return await self.changed()
     }
 
-    @Wired("qpick", events: [.change])
     func handleQueuePick(_ event: EventData) async -> HandlerOutcome {
         let todoID = event.string("value") ?? ""
         guard !todoID.isEmpty else { return .fragments([]) }
@@ -780,7 +783,6 @@ extension Controller {
         return await self.changed()
     }
 
-    @Wired("qlink", events: [.change])
     func handleQueueLink(_ event: EventData) async -> HandlerOutcome {
         let entryID = event.string("value") ?? ""
         guard !entryID.isEmpty else { return .fragments([]) }

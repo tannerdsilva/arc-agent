@@ -22,7 +22,7 @@ extension ArcWebUITestRoot {
 
 		// MARK: - the controls that render through the component
 
-		/// trigger id → the popover's dispatch id (the `@Wired` id the panel wire
+		/// trigger id → the popover's dispatch id (the boot id the panel wire
 		/// answers to). these are the settings-surface pickers: each one's panel
 		/// opens into a scrolling column, so the component's downward panel is
 		/// reachable. the four composer selectors are deliberately absent — see

@@ -10,7 +10,7 @@ import WebUICore
 // head, each open category group and each non-empty group's task list register
 // in `tasksPanel`, the selected task's control row in `tasksMainBody`;
 // registration is id-keyed, so the create form's `data-component-id="tasks"`
-// still routes its submit to the same body. the rest of `@WireGroup("cron")`
+// still routes its submit to the same body. the rest of `wireGroup_cron`
 // (schedule-editor drafts, task search, deliver preset) stays boot-registered —
 // those ids are not carried by a render-time container.
 extension ArcWebUITestRoot {

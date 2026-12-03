@@ -453,7 +453,7 @@ extension ArcWebUITestRoot {
                     "a closed composer popover must not join the dismiss stack")
             #expect(!composer.contains("id=\"dd-dismiss\""),
                     "the dd-dismiss boundary is deleted: the engine's dismissal does not round-trip")
-            #expect(!Self.actions.contains("@Wired(\"dd-dismiss\""),
+            #expect(!Self.actions.contains("wire(router, id: \"dd-dismiss\""),
                     "and its server handler with it")
             // the four selector popovers + the attach popover are the surfaces
             #expect(composer.contains("dd-pop dd-pop-ws"), "the workspace popover still renders")
@@ -892,7 +892,7 @@ extension ArcWebUITestRoot {
             #expect(!actions.contains("submitSteer"), "the steering path is gone — queue replaced it")
             #expect(actions.contains("if !wasStopped, let next = self.popQueuedSend(sessionID)"),
                     "the turn end must drain one queued message so order matches the chips")
-            #expect(actions.contains("@Wired(\"queued-sends\""), "the queue row must be wired")
+            #expect(actions.contains("wire(router, id: \"queued-sends\""), "the queue row must be wired")
         }
 
         // MARK: - UX-29 queued-chip copy
@@ -1226,7 +1226,7 @@ extension ArcWebUITestRoot {
             }()).skillsMain().markup.html
             #expect(canvas.contains("data-component-id=\"skill-delete\""),
                     "`deleteSkill` shipped with no trigger rendered anywhere (F58)")
-            #expect(Self.actions.contains("@Wired(\"skill-delete\""), "deleteSkill needs its wire")
+            #expect(Self.actions.contains("wire(router, id: \"skill-delete\""), "deleteSkill needs its wire")
             #expect(Self.actions.contains("kind: \"skill\", id: name"),
                     "removing a folder on disk must confirm first")
         }
@@ -1316,7 +1316,7 @@ extension ArcWebUITestRoot {
                     "client-only wiring made the engine log '[WebUIEngine] click on unwired control'")
             #expect(chat.contains("data-component-id=\"outline-close\""))
             #expect(Self.appState.contains("var outlineOpen = false"))
-            #expect(Self.actions.contains("@Wired(\"outline-toggle\""), "outline toggle is wired")
+            #expect(Self.actions.contains("wire(router, id: \"outline-toggle\""), "outline toggle is wired")
             // The entry list is server-rendered. Each entry names the
             // transcript row's own anchor id (`msg-user-<rawIdx>`) and rides the
             // engine's `data-scroll-to` consequence — so the pin checks the id
@@ -1707,7 +1707,7 @@ extension ArcWebUITestRoot {
             #expect(!(await panel(drafts: 3, active: nil, archived: true)).contains("chat-clear-empty"),
                     "the cleanup must be hidden where it does not apply (archived view)")
             let actions = Self.actions
-            #expect(actions.contains("@Wired(\"chat-clear-empty\""), "the control must be wired")
+            #expect(actions.contains("wire(router, id: \"chat-clear-empty\""), "the control must be wired")
             #expect(actions.contains("case \"empty-drafts\":"), "the shared confirm modal must dispatch the bulk delete")
             let app = Self.appStateActions
             #expect(app.contains("func clearEmptyDrafts() async -> Int"), "the bulk delete must exist")

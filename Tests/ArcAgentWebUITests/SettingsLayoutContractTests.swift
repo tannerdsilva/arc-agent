@@ -62,7 +62,7 @@ extension ArcWebUITestRoot {
             #expect(views.contains("mainModelDropdown()"),
                     "a Main model card sits above the aux models")
             #expect(views.contains("func mainModelDropdown()"))
-            #expect(!actions.contains("@WireGroup(\"settings\")"),
+            #expect(!actions.contains("func wireGroup_settings(_ router: EventRouter)"),
                     "the settings boot group is retired; registration moved to the render pass")
             var fixture = AppState.RenderFixture()
             fixture.settings.modelConfigs = [
@@ -89,7 +89,7 @@ extension ArcWebUITestRoot {
             #expect(views.contains("ControlBinding(id: ComponentID(\"auxmc-toggle\")") ||
                     views.contains(".control(id: \"auxmc\""),
                     "the aux picker boundary registers at render time")
-            #expect(!actions.contains("@WireGroup(\"settings\")"),
+            #expect(!actions.contains("func wireGroup_settings(_ router: EventRouter)"),
                     "the settings boot group is retired; registration moved to the render pass")
             #expect(views.contains("setAuxOverrideFromConfig(task: task, configName: staged)"),
                     "Save applies the chosen configuration (copied values)")
@@ -110,7 +110,7 @@ extension ArcWebUITestRoot {
             #expect(panel.contains("id=\"queue-order\""))
             #expect(panel.contains("data-component-id=\"queue-order\" data-event=\"change\""),
                     "the hidden input still owns its wire (change frames carry value only)")
-            #expect(queue.contains("@Wired(\"queue-order\""),
+            #expect(queue.contains("wire(router, id: \"queue-order\""),
                     "the hidden input owns its wire (change frames carry value only)")
             #expect(queue.contains("reorderQueue(order)"),
                     "the reorder wire persists via reorderQueue")

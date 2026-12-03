@@ -127,7 +127,7 @@ public enum AppShell {
             // the framework's public constant — the id is the wire contract).
             // Without it the server has nowhere to put those bytes
             // and honestly answers a full document load instead, which is what
-            // every structural `@Wired` handler would turn into: a handler that
+            // every structural boot handler would turn into: a handler that
             // answers `.refresh` would reload the page (no-webui 2.12.0). With
             // it, the whole-page patch lands in place exactly as the producer
             // push's `#app` frame did.

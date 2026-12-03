@@ -1685,7 +1685,7 @@ extension AppState {
         if event.event == "submit" {
             // The name/prompt/deliver/profile ride the submit payload; the
             // schedule fields live in the actor draft (kept current by the
-            // change wires in `@WireGroup("cron")`), so the preview the user
+            // change wires in `wireGroup_cron`), so the preview the user
             // saw is the schedule that is saved.
             let name = event.string("task-name") ?? ""
             let prompt = event.string("task-prompt") ?? ""
@@ -1770,10 +1770,12 @@ extension AppState {
 
 // MARK: - Controller wires (todos, cron, regenerate)
 
-@WireGroup("todos")
 extension Controller {
 
-    @Wired("todos", events: [.click, .submit])
+    func wireGroup_todos(_ router: EventRouter) {
+        wire(router, id: "todos", events: [.click, .submit]) { event in await self.handleTodos(event) }
+    }
+
     func handleTodos(_ event: EventData) async -> HandlerOutcome {
         if event.event == "submit" {
             let text = event.string("todo-text") ?? ""
@@ -1818,79 +1820,83 @@ extension Controller {
 
 }
 
-@WireGroup("cron")
 extension Controller {
+
+    func wireGroup_cron(_ router: EventRouter) {
+        wire(router, id: "task-kind", events: [.change]) { event in await self.handleTaskKind(event) }
+        wire(router, id: "task-when", events: [.change]) { event in await self.handleTaskWhen(event) }
+        wire(router, id: "task-sched-preset", events: [.change]) { event in await self.handleSchedPreset(event) }
+        wire(router, id: "task-sched-every", events: [.change]) { event in await self.handleSchedEvery(event) }
+        wire(router, id: "task-sched-unit", events: [.change]) { event in await self.handleSchedUnit(event) }
+        wire(router, id: "task-sched-time", events: [.change]) { event in await self.handleSchedTime(event) }
+        wire(router, id: "task-sched-dow", events: [.change]) { event in await self.handleSchedDow(event) }
+        wire(router, id: "task-sched-custom", events: [.change]) { event in await self.handleSchedCustom(event) }
+        wire(router, id: "task-search", events: [.input]) { event in await self.handleTaskSearch(event) }
+        wire(router, id: "task-deliver-preset", events: [.change]) { event in await self.handleDeliverPreset(event) }
+    }
 
     // Schedule-editor change wires: each field keeps the actor draft in sync
     // so the live cron preview (and the submit) always match what is shown.
     // Change events do not carry a targetId — the field is the component — so
     // one wire per field identity.
 
-    @Wired("task-kind", events: [.change])
     func handleTaskKind(_ event: EventData) async -> HandlerOutcome {
         await self.app.setTaskJobKind(event.string("value") ?? "")
         return await self.changed()
     }
 
-    @Wired("task-when", events: [.change])
     func handleTaskWhen(_ event: EventData) async -> HandlerOutcome {
         await self.app.setTaskSchedWhen(event.string("value") ?? "")
         return await self.changed()
     }
 
-    @Wired("task-sched-preset", events: [.change])
     func handleSchedPreset(_ event: EventData) async -> HandlerOutcome {
         await self.app.setTaskSchedPreset(event.string("value") ?? "")
         return await self.changed()
     }
 
-    @Wired("task-sched-every", events: [.change])
     func handleSchedEvery(_ event: EventData) async -> HandlerOutcome {
         await self.app.setTaskSchedEvery(event.string("value") ?? "")
         return await self.changed()
     }
 
-    @Wired("task-sched-unit", events: [.change])
     func handleSchedUnit(_ event: EventData) async -> HandlerOutcome {
         await self.app.setTaskSchedUnit(event.string("value") ?? "")
         return await self.changed()
     }
 
-    @Wired("task-sched-time", events: [.change])
     func handleSchedTime(_ event: EventData) async -> HandlerOutcome {
         await self.app.setTaskSchedTime(event.string("value") ?? "")
         return await self.changed()
     }
 
-    @Wired("task-sched-dow", events: [.change])
     func handleSchedDow(_ event: EventData) async -> HandlerOutcome {
         await self.app.setTaskSchedDow(event.string("value") ?? "")
         return await self.changed()
     }
 
-    @Wired("task-sched-custom", events: [.change])
     func handleSchedCustom(_ event: EventData) async -> HandlerOutcome {
         await self.app.setTaskSchedCustom(event.string("value") ?? "")
         return await self.changed()
     }
 
-    @Wired("task-search", events: [.input])
     func handleTaskSearch(_ event: EventData) async -> HandlerOutcome {
         await self.app.setTasksSearch(event.string("value") ?? "")
         return await self.changed()
     }
 
-    @Wired("task-deliver-preset", events: [.change])
     func handleDeliverPreset(_ event: EventData) async -> HandlerOutcome {
         await self.app.setTaskDeliverPreset(event.string("value") ?? "local")
         return await self.changed()
     }
 }
 
-@WireGroup("regen")
 extension Controller {
 
-    @Wired("regen", events: [.click])
+    func wireGroup_regen(_ router: EventRouter) {
+        wire(router, id: "regen", events: [.click]) { event in await self.handleRegen(event) }
+    }
+
     func handleRegen(_ event: EventData) async -> HandlerOutcome {
         // Two controls share this boundary: the per-message button names its turn
         // (`regen-<session>.<index>`) and the chat header's `#regen-btn` carries
