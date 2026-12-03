@@ -20,12 +20,14 @@ extension ArcWebUITestRoot {
     /// group drive the group's own `wireGroup_<g>(router)` into a fresh router
     /// and assert the exact handler count. Deleting one `wire` line from a
     /// registrar drops exactly one group's count, so this pin turns only one
-    /// way. `wireAll` must register exactly 163: 161 unique group ids (the
-    /// `kanban` id is registered by both `settings_admin` and `kanban_agent`,
-    /// so 162 registrar lines collapse to 161 rows) + the two literal escapes
-    /// `sidebar-plugin-toggle` + `cat-pick`. The merged tree
-    /// carries more than the local line's count because upstream's kanban and
-    /// settings surfaces stay wired here.
+    /// way. `wireAll` must register exactly 157 at the 6.0.0 closeout (M8):
+    /// M5 replaced six boot wires with render-time action containers (the
+    /// message footer, the todos panel, the session list, the queue panel, the
+    /// profile list and the row menu), so the 163 M3 measured fell to 157. The
+    /// six render-time registrations are pinned by their own tests below
+    /// (`todosRegisterAtRenderTime`, `sessionListRegistersAtRenderTime`,
+    /// `messageFooterRegistersAtRenderTime`), so the boot count and the render
+    /// pass are guarded together rather than one number standing in for both.
     ///
     /// The count is read from `hostHandlerCount`, not `handlerCount(in: .default)`:
     /// since no-webui 2.8.0 a registration made without a session lands in the
@@ -41,12 +43,17 @@ extension ArcWebUITestRoot {
     /// (`ToastRenderContractTests`, `InsightsRenderContractTests`,
     /// `LogsRenderContractTests`, `CronRenderContractTests`,
     /// `ToolsRenderContractTests`, `CtxpaneRenderContractTests`,
-    /// `SettingsRenderContractTests`), which is why the count sits 44 below the
+    /// `SettingsRenderContractTests`), which is why the count sits 38 below the
     /// upstream line's 195 rather than at it.
     @Suite("wiring invariant", .serialized)
     struct WiringInvariantTests {
 
         private static let push: @Sendable ([FragmentUpdate]) async -> Void = { _ in }
+
+        /// the measured boot registration floor at the 6.0.0 closeout (M8): 157.
+        /// the per-group counts below sum the registrars; this number is the
+        /// whole host table `wireAll` produces, render-time registrations excluded.
+        static let bootHandlerFloor = 157
 
         /// records the batches a handler hands the door.
         private actor Door {
@@ -247,8 +254,8 @@ extension ArcWebUITestRoot {
 
             let count = router.hostHandlerCount
             #expect(
-                count == 157,
-                "wireAll must register exactly 157 handlers: the message footer, the todos panel, the session list, the queue panel, the profile list and the row menu register at render time now (six fewer boot wires), while the kanban-agent popover forms and close buttons remain, got \(count)")
+                count == Self.bootHandlerFloor,
+                "wireAll must register exactly \(Self.bootHandlerFloor) handlers: the message footer, the todos panel, the session list, the queue panel, the profile list and the row menu register at render time now (six fewer boot wires), while the kanban-agent popover forms and close buttons remain, got \(count)")
         }
 
         /// A non-listed id has no handler: the router answers empty fragments.

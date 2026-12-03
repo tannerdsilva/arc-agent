@@ -68,11 +68,17 @@ extension ArcWebUITestRoot {
 
 		// MARK: - the pins
 
+		/// the measured floor at the 6.0.0 closeout (M8): zero. pinned as a number
+		/// rather than inferred from `isEmpty`, so the test and the commit name the
+		/// same floor.
+		static let measuredFloor = 0
+
 		@Test("no raw style attribute remains under Sources")
 		func rawStyleAttributesAreGone() throws {
 			let offenders = Self.rawStyleAttributes(in: try Self.packageSources())
-			#expect(offenders.isEmpty, """
-				\(offenders.count) raw `.attribute("style", …)` site(s) remain:
+			#expect(offenders.count == Self.measuredFloor, """
+				\(offenders.count) raw `.attribute("style", …)` site(s) remain (floor \
+				\(Self.measuredFloor)):
 				\(offenders.joined(separator: "\n"))
 				use `.style(.width, .percent(100))`, `.padding(.top, .px(8))`, `.cssVar(…)`, \
 				or `.style(.custom("property"), .custom("value"))` with a stated reason — \

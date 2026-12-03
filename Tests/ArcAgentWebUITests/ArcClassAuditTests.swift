@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 import ArcTheme
@@ -113,6 +114,82 @@ extension ArcWebUITestRoot {
 		}
 
 		// MARK: - the spelling doors
+
+		/// every raw `ClassName("…")` construction in the given sources, as
+		/// `file:line  snippet`.
+		///
+		/// the typed door is a `ClassName` built from `ArcClass` cases (or
+		/// `ClassName(.setRow, .active)`); a string literal bypasses the enum, so
+		/// nothing checks that the token has a rule. M6a deleted
+		/// `ArcClassNameDoors.swift` and moved every call site to the enum; M8
+		/// measured the floor at zero and pins it.
+		///
+		/// pure so the pin can be shown to fire on a planted defect without editing
+		/// the sources it guards.
+		static func rawClassNameConstructors(in files: [(name: String, text: String)]) -> [String] {
+			var found: [String] = []
+			for file in files {
+				for (index, line) in file.text
+					.split(separator: "\n", omittingEmptySubsequences: false)
+					.enumerated() {
+					let trimmed = line.trimmingCharacters(in: .whitespaces)
+					// a comment may quote the pattern; only code counts.
+					guard !trimmed.hasPrefix("//"), !trimmed.hasPrefix("///") else { continue }
+					guard let range = trimmed.range(of: "ClassName(\"") else { continue }
+					let snippet = String(trimmed[range.lowerBound...].prefix(60))
+					found.append("\(file.name):\(index + 1)  \(snippet)")
+				}
+			}
+			return found
+		}
+
+		/// every Swift source in the package, repo-relative, read beside this test.
+		///
+		/// the unit is the package source tree: a generated enum and its call
+		/// sites can live in different targets.
+		private static func packageSources() throws -> [(name: String, text: String)] {
+			let root = URL(fileURLWithPath: #filePath)
+				.deletingLastPathComponent()   // ArcAgentWebUITests
+				.deletingLastPathComponent()   // Tests
+				.deletingLastPathComponent()   // package root
+				.appendingPathComponent("Sources")
+			guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else {
+				Issue.record("expected the package sources beside the tests at \(root.path)")
+				return []
+			}
+			let prefix = root.path + "/"
+			var files: [(name: String, text: String)] = []
+			for case let url as URL in walker where url.pathExtension == "swift" {
+				files.append((url.path.replacingOccurrences(of: prefix, with: ""),
+				              try String(contentsOf: url, encoding: .utf8)))
+			}
+			try #require(files.count > 100, "expected the package sources beside the tests, found \(files.count)")
+			return files.sorted { $0.name < $1.name }
+		}
+
+		@Test("no ClassName is built from a string literal")
+		func noRawClassNameConstructor() throws {
+			// the measured floor at the 6.0.0 closeout (M8): zero. a string literal
+			// is the 4.x spelling M6a retired; the enum is the only door.
+			let offenders = Self.rawClassNameConstructors(in: try Self.packageSources())
+			#expect(offenders.isEmpty, """
+				`ClassName("…")` bypasses `ArcClass`, so nothing checks the token has a \
+				rule; use the enum case (`.setRow`) or `ClassName(.setRow, .active)`:
+				\(offenders.joined(separator: "\n"))
+				""")
+		}
+
+		@Test("the ClassName census fires on a planted defect")
+		func rawClassNameCensusFires() {
+			let planted: [(name: String, text: String)] = [
+				(name: "Planted.swift", text: #"let a = ClassName("set-row")"#),
+				(name: "Clean.swift", text: "let b = ClassName(.setRow, .active)"),
+				(name: "Comment.swift", text: #"// ClassName("set-row") is the old spelling"#),
+			]
+			let found = Self.rawClassNameConstructors(in: planted)
+			#expect(found.count == 1, "expected the one real site only, got: \(found)")
+			#expect(found.first?.contains("ClassName(\"set-row\")") == true)
+		}
 
 		@Test("a declared class reads the same as its literal spelling")
 		func delegatingInitializersEmitTheSameBytes() {

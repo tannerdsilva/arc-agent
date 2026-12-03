@@ -14,6 +14,11 @@ extension ArcWebUITestRoot {
     /// `.style(_:_:)` door in M6b and is policed by `InlineStyleCensusTests`; this
     /// census owns the non-style vocabulary.
     ///
+    /// M8 widened the scan from `Sources/ArcWebUI` to the whole `Sources/` tree and
+    /// pinned the measured floor as a number. The unit is the package source tree:
+    /// a helper target that hand-builds an attribute is the same defect, and a
+    /// non-recursive scan could not see one that moved out.
+    ///
     /// The reason this is a test and not a convention: a hand-written attribute is a
     /// *string*, so nothing checks that the name is spelled correctly, that the value is
     /// escaped, or that an inactive state omits the attribute rather than emitting an
@@ -47,19 +52,25 @@ extension ArcWebUITestRoot {
             return found
         }
 
-        /// the web UI sources, read recursively from disk beside this test file.
+        /// the measured floor at the 6.0.0 closeout (M8): zero. pinned as a number
+        /// rather than inferred from `isEmpty`, so the test and the commit name the
+        /// same floor.
+        static let measuredFloor = 0
+
+        /// the package sources, read recursively from disk beside this test file.
         ///
         /// recursive because the census's unit is the source tree: `Components/`
         /// is where the typed seams live, and a non-recursive scan could not see
-        /// an attribute added there.
-        private static func webUISources() throws -> [(name: String, text: String)] {
+        /// an attribute added there. the root is `Sources`, not `Sources/ArcWebUI`,
+        /// because a raw pair in a helper target is the same violation.
+        private static func packageSources() throws -> [(name: String, text: String)] {
             let root = URL(fileURLWithPath: #filePath)
                 .deletingLastPathComponent()   // ArcAgentWebUITests
                 .deletingLastPathComponent()   // Tests
                 .deletingLastPathComponent()   // package root
-                .appendingPathComponent("Sources/ArcWebUI")
+                .appendingPathComponent("Sources")
             guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else {
-                Issue.record("expected the web UI sources beside the tests at \(root.path)")
+                Issue.record("expected the package sources beside the tests at \(root.path)")
                 return []
             }
             let prefix = root.path + "/"
@@ -69,7 +80,7 @@ extension ArcWebUITestRoot {
                 files.append((name, try String(contentsOf: url, encoding: .utf8)))
             }
             // an empty or moved directory would make every pin below pass vacuously.
-            try #require(files.count > 10, "expected the web UI sources beside the tests, found \(files.count)")
+            try #require(files.count > 100, "expected the package sources beside the tests, found \(files.count)")
             return files.sorted { $0.name < $1.name }
         }
 
@@ -102,7 +113,7 @@ extension ArcWebUITestRoot {
 
         @Test("no hand-written aria-* attribute survives in the web UI")
         func noHandWrittenAria() throws {
-            let offenders = Self.violations(in: try Self.webUISources())
+            let offenders = Self.violations(in: try Self.packageSources())
                 .filter { $0.contains("\"aria-") }
             #expect(offenders.isEmpty, "hand-written aria attributes: \(offenders)")
         }
@@ -110,14 +121,14 @@ extension ArcWebUITestRoot {
         @Test("no hand-written boolean attribute survives in the web UI")
         func noHandWrittenBoolean() throws {
             let booleanNames = ["hidden", "checked", "disabled", "selected", "required", "readonly"]
-            let offenders = Self.violations(in: try Self.webUISources())
+            let offenders = Self.violations(in: try Self.packageSources())
                 .filter { line in booleanNames.contains { line.contains("\"\($0)\"") } }
             #expect(offenders.isEmpty, "hand-written boolean attributes: \(offenders)")
         }
 
         @Test("no hand-written data-* attribute survives in the web UI")
         func noHandWrittenData() throws {
-            let offenders = Self.violations(in: try Self.webUISources())
+            let offenders = Self.violations(in: try Self.packageSources())
                 .filter { $0.contains("\"data-") }
             #expect(offenders.isEmpty, "hand-written data attributes: \(offenders)")
         }
@@ -139,7 +150,7 @@ extension ArcWebUITestRoot {
 
         @Test("the typed vocabulary is actually used, so the census tests a live surface")
         func typedVocabularyIsUsed() throws {
-            let text = try Self.webUISources().map(\.text).joined()
+            let text = try Self.packageSources().map(\.text).joined()
             // if the modifiers were unused, an empty-file census would pass forever.
             #expect(text.contains(".aria("), "no typed aria call site remains")
             #expect(text.contains(".data("), "no typed data call site remains")
@@ -152,10 +163,11 @@ extension ArcWebUITestRoot {
             // title, spellcheck, autocomplete, min, step, draggable — has an
             // `ElementAttribute` case, and a hand-written pair is the spelling
             // the type already owns. an empty floor is the only passing number.
-            let offenders = Self.nonStyleRawAttributes(in: try Self.webUISources())
-            #expect(offenders.isEmpty, """
+            let offenders = Self.nonStyleRawAttributes(in: try Self.packageSources())
+            #expect(offenders.count == Self.measuredFloor, """
                 the raw `.attribute("name", value)` path is retired for every non-style name — \
-                each one has an `ElementAttribute` case:
+                each one has an `ElementAttribute` case; measured \(offenders.count), floor \
+                \(Self.measuredFloor):
                 \(offenders.joined(separator: "\n"))
                 """)
         }

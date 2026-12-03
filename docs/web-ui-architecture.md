@@ -21,8 +21,8 @@ of `daemon.json` (on by default).
 
 ## dependency pin
 
-`.package(url: "https://github.com/tannerdsilva/no-webui.git", revision: "248c632cb4b630ef845868004255b5bc1fe25060")`
-— arc pins no-webui's **4.0.0** release commit, and `Package.resolved` records
+`.package(url: "https://github.com/tannerdsilva/no-webui.git", revision: "8d6ef0acc826c416b23250d2d573d5585c853448")`
+— arc pins no-webui's **6.0.0** release commit, and `Package.resolved` records
 the same revision. the identity is the repository name `no-webui`, which is what
 every `.product(…, package: "no-webui")` keys on.
 
@@ -32,7 +32,9 @@ between the pin and the sibling checkout's HEAD — zero when the pin is the
 accepted release.
 
 this replaced the `path:` pin to `../pins/no-webui` on 2026-10-30; the branch pin
-became a revision pin at no-webui 4.0.0.
+became a revision pin at no-webui 4.0.0. the pin stepped 4.0.0 → **6.0.0**
+(`8d6ef0a`) on 2026-12-02 for the flat `ViewNode` arena, the typed style door and
+the 6.0 client behaviours.
 
 ## the co-development rule
 
@@ -269,8 +271,9 @@ engine side is pinned by no-webui's browser smoke.
   prelude — survives.
 - no-webui products in use: `WebUI` (view DSL, the element layer — `Tag`,
   `ElementAttribute`, `Element`, `VoidElement` — `EventRouter`, `CSSRule`,
-  `WebUIIcon`), `WebUIDesignSystem` (`DesignToken`, `WebUITheme`,
-  `@Theme`, `TokenAlias`, `ThemeCatalog`), `WebUIServer`.
+  `ClassName`, `CSSProperty`/`CSSLength`, `DecodableAction`, `SelectionQuote`,
+  `Details`/`Dialog`/`Switch`, `WebUIIcon`), `WebUIDesignSystem` (`DesignToken`,
+  `WebUITheme`, `@Theme`, `TokenAlias`, `ThemeCatalog`), `WebUIServer`.
 
 ## why arc keeps its own components
 
@@ -297,35 +300,69 @@ order was "grep both, then delete". do not re-run this analysis and
 "discover" a migration onto the framework components: it would silently drop
 `data-component-id` routing on four sites.
 
-## the element layer (no-webui 4.0.0)
+## the element layer (no-webui 6.0.0)
 
-arc pins no-webui 4.0.0 (`248c632`). the typed element is the authoring path:
-`Tag` is an open, validated struct (97 content tokens, 9 void names),
-`ElementAttribute` is the 37-case typed bag plus the audited `.custom` door, and
+arc pins no-webui 6.0.0 (`8d6ef0a`). the typed element is the authoring path:
+`Tag` is an open, validated struct (97 content tokens, 9 void names; `svg` stays
+out by decision D1), `ElementAttribute` is the 38-case typed bag plus the audited
+`.custom` door and `.behavior` for a framework behaviour's own attribute, and
 `Element`/`VoidElement` frame a content/void element through the one
-`parsed()` -> `mergeAttributes` -> `serializeAttr` serializer. the consumer
-migration is `Documentation/MIGRATION_4_0.md` in the no-webui repo.
+`parsed()` → `mergeAttributes` → `serializeAttr` serializer. 6.0 adds the flat
+`ViewNode` arena, the typed style door (`CSSProperty`/`CSSLength`), `ClassName`,
+`DecodableAction`, `SelectionQuote`, and the `Details`/`Dialog`/`Switch` headless
+primitives.
+
+### adopted in the 6.0.0 pass
+
+- **M1** — the flat `ViewNode` arena: `ErasedViews` 61 → 0, `ModifiedView` 8 → 0,
+  `ForEach1` 1 → 0. the 512 KB stack-depth cliff the erased tree hit is gone.
+- **M3** — explicit registration: 14 `@WireGroup` macros and 162 `@Wired`
+  annotations became `wireGroup_*` registrars, pinned at 157 boot handlers.
+- **M5** — typed action families: `message-action`, `todo`, `queue`, `chat-row`,
+  `chat-menu`, `profile` and `kba` each decode through a `DecodableAction` family
+  on one container (`.onAction`), instead of `targetId` string-prefix demux.
+- **M6a/M6b** — `ClassName("…")` 34 → 0 (`ArcClassNameDoors` deleted) and every
+  raw `.attribute("style", …)` moved to `.style`/`.margin`/`.padding`/`.cssVar`.
+- **M7** — `ArcDisclosure` deleted for `Details`; `Dialog` and `Switch` adopted;
+  `AkvRow`, `DetailTitle`, `FieldLabel`, `FormLabel`, `SettingRow` flattened.
+- **D1/D2/D3** — `SelectionQuote` restores Reply with Section; the per-session
+  approval badge tracks pending approvals across sessions; a pure-Swift
+  `MermaidRenderer` renders closed ```` ```mermaid ```` fences as theme-aware
+  inline SVG with a code fallback.
 
 `Insights.swift` migrated its 16 local `El(` sites to `Element` and deleted the
 local `El`; `grep -rn '\bEl(' Sources` is 0. the only byte delta was `.style`
 canonicalization (`margin: 0 0 12px;`) in the Insights parity fixture, re-baselined
-with that cause. `FieldLabel`, `FormLabel`, `ArcDisclosure` and `PanelNavRow`
-also render through `Element`.
+with that cause. `FieldLabel`, `FormLabel` and `PanelNavRow` also render through
+`Element`; `ArcDisclosure` is retired (M7 replaced its three call sites with
+`Details`).
+
+### retired 1.x–4.x shims
+
+these spellings are gone from the pin and from `Sources/`; the census suites fail
+if one returns:
+
+| retired | replaced by | landed |
+|---|---|---|
+| `@StyledElement`, `@HTMLComponent` | `Element` / `ArenaBackedView` | M2 |
+| `ErasedViews`, `ModifiedView`, `ForEach1` | the flat `ViewNode` arena | M1 |
+| `@WireGroup`, `@Wired` | explicit `wireGroup_*` registrars | M3 |
+| `extraAttributes`, `controlAttributes(`, `attributeText` | `[ElementAttribute]` bags, `ControlBinding` | M2 |
+| `ClassName("…")`, `ArcClassNameDoors.swift` | generated `ArcClass` statics | M6a |
+| raw `.attribute("name", …)`, `.attribute("style", …)` | `ElementAttribute` cases, `.style`/`.margin`/… | M6a/M6b |
+| `ArcDisclosure.swift` | `WebUI.Details(open:preserveOpen:summaryAttributes:)` | M7 |
+
+`ElementRef` and the `.onClick`/`.onSubmit`/`.onInput`/`.onChange` modifiers still
+exist in 6.0 but arc does not call them: routing is `EventRouter` registrars plus
+`.onAction` containers.
 
 the remaining raw seams, each deliberate:
 
-- `ArcRing` — SVG. `Tag` keeps `svg` out (D1), so it stays on
-  `WebUIIconCustom` / `TrustedMarkup(.icon)`.
-- `ArcButton` and `ArcSwitch` — the raw `extraAttributes` seam carries
-  `controlAttributes` / `DismissStack` / `FocusReturn` / `Clipboard` strings at
-  ~20 call sites. expressing them in the typed bag would need a second attribute
-  parser, which the one-serializer rule rejects.
-- `ComposerText` — the framework attribute-type strings (`AutogrowAttribute`,
-  `DraftIdentityAttribute`, `DraftSeedAttribute`, `SubmitOnEnterAttribute`,
-  `ClearOnSubmitAttribute`, `FocusOnAppearAttribute`) are raw `attributeText`
-  payloads.
-- `UploadZone`, `AkvRow`, `ChatScroller`, `DetailTitle`, `SettingRow` — sanctioned
-  component-internal `beginElement` for attribute control.
+- `ArcRing` — SVG. `Tag` keeps `svg` out (D1) and its validating `init` traps on
+  an unknown name, so the ring is the one `beginElement(`/`endOpenTag(` site
+  (3 + 3, pinned by `VocabularyCensusTests`). its `stroke-dasharray` stays a raw
+  style for the same reason: the typed `.style` door is only reachable through
+  `Element`.
 - `TrustedMarkup` for markdown/plugins, and no-webui's own design-system string
   path.
 
@@ -353,12 +390,12 @@ the remaining raw seams, each deliberate:
   patch-replaced trigger's `focus()` silently no-ops, while arc re-queries by `id`/`data-sid`.
   The comment names that reason, and `ModalFocusContractTests` pins both halves from the bytes
   the daemon serves.
-- **Open (2026-11-07): zero adoption of the typed control handlers.** `controlAttributes`,
-  `ElementRef` and the `.onClick`/`.onSubmit`/`.onInput`/`.onChange` modifiers are unused; the
-  routing is 199 hand-written `router.register`/`wire` sites plus container handlers that
-  string-match `targetId` prefixes, and the overlay synthesizes wire events on fabricated
-  components. Boot-time registration is still supported and documented, so this is alignment
-  debt rather than breakage.
+- **Resolved (2026-12-03): the typed control handlers are adopted where they fit.**
+  M3 retired the registration macros onto explicit `wireGroup_*` registrars (157 boot
+  handlers). M5 replaced the `targetId` prefix demux on seven panel surfaces with
+  `DecodableAction` families on `.onAction` containers. `controlAttributes`/`ElementRef`
+  and the `.onX` modifiers still exist in the 6.0 pin but arc does not call them; the
+  remaining boot-time registrations are deliberate, not alignment debt.
 - **Open (2026-10-28): two push guards still read source text.**
   `UXHardeningContractTests` slices `turnChromeFragments()` out of `Actions.swift`, and
   `SettingsLayoutContractTests` slices `handleFontSizePick` — both then assert that
