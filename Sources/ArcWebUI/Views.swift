@@ -364,11 +364,23 @@ extension AppState {
                             ArcButton("Cancel", id: "rename-cancel", component: nil, class: .ghostBtn,
                                       attributes: [.behavior(DismissStack()),
                                                    .behavior(FocusReturn(id: "s-menu-\(enc(rid))"))])
-                                .action(ChatMenuAction.renameCancel)
+                                // Cancel carries its OWN click registration: the form is a
+                                // submit boundary (`data-event="submit"`) and the engine
+                                // drops a click inside a boundary that does not declare it,
+                                // so the outer `rename-dialog` action container would never
+                                // see this control (the M5 follow-up's swallowed click).
+                                .on(.click, id: "rename-cancel", outcome: { _ in
+                                    guard let controller = await self.controller else { return .fragments([]) }
+                                    return await controller.handleChatMenu(.renameCancel)
+                                })
                             ArcButton("Rename", id: "rename-save", class: .primaryBtn, type: .submit)
                         }
                     }
-                    .on(.submit, outcome: { event in
+                    // the submit boundary keeps the historical `chat-menu` routing id:
+                    // the browser matrix's rename card asserts it (`postTo`), and the
+                    // row menu's action container uses `chat-menu-actions` so the two
+                    // registrations cannot overwrite each other (one handler per id).
+                    .on(.submit, id: "chat-menu", outcome: { event in
                         guard let controller = await self.controller else { return .fragments([]) }
                         return await controller.handleChatMenuSubmit(event)
                     })
@@ -1034,7 +1046,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
             // Minimal variant for the Todos page: chat title only — no meta,
             // no ⋮ menu, no category dot, no pin badge.
             let row = Div(class: ClassName(rowClass)) {
-                ArcButton(component: nil, class: .sessOpen, tabIndex: -1) {
+                ArcButton(id: "s-open-\(encID)", component: nil, class: .sessOpen, tabIndex: -1) {
                     SessTitle { Text(title) }
                 }
                 .action(ChatRowAction.open(s.id))
@@ -1071,7 +1083,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
             let menuOpen = openMenu == s.id
             let showCategories = menuOpen && rowMenuShowsCategories
             let row = Div(class: ClassName(rowClass)) {
-                ArcButton(component: nil, class: .sessOpen, tabIndex: -1) {
+                ArcButton(id: "s-open-\(encID)", component: nil, class: .sessOpen, tabIndex: -1) {
                     SessTitle {
                         if booked {
                             Span(class: .pinBadge) { WebUIIcon(.bookmark, size: .small) }
@@ -1113,14 +1125,14 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                         .action(ChatMenuAction.menu(s.id))
                         Div(class: .chatMenu) {
                             Div(class: "chat-menu-items") {
-                                ArcButton("Copy conversation link", class: "",
+                                ArcButton("Copy conversation link", id: "sm-copy-\(encID)", class: "",
                                           attributes: [.behavior(Clipboard(text: shareURL(s.id)))])
                                     .data("sid", s.id)
                                     .action(ChatMenuAction.copy(s.id))
-                                ArcButton("Rename conversation", class: "")
+                                ArcButton("Rename conversation", id: "sm-rename-\(encID)", class: "")
                                     .data("sid", s.id)
                                     .action(ChatMenuAction.rename(s.id))
-                                ArcButton(pinLabel, class: "")
+                                ArcButton(pinLabel, id: "sm-pin-\(encID)", class: "")
                                     .data("sid", s.id)
                                     .action(ChatMenuAction.pin(s.id))
                                 // the archive entry keeps a DOM id: the
@@ -1135,12 +1147,12 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                                 // submenu to the right of "Set category" (arc parity),
                                 // keeping category options in the same action family
                                 // so the container's one registration answers them.
-                                ArcButton(component: nil, class: ClassName(.menuItemHead, .catmenuHead)) {
+                                ArcButton(id: "sm-catmenu-\(encID)", component: nil, class: ClassName(.menuItemHead, .catmenuHead)) {
                                     Span { Text("Move to Category") }
                                     Span(class: .menuArrow) { WebUIIcon(.chevronRight, size: .small) }
                                 }
                                 .action(ChatMenuAction.categories(s.id))
-                                ArcButton("Duplicate conversation", class: "")
+                                ArcButton("Duplicate conversation", id: "sm-dup-\(encID)", class: "")
                                     .data("sid", s.id)
                                     .action(ChatMenuAction.duplicate(s.id))
                                 ArcButton("Delete conversation", id: "sm-del-\(encID)", class: .danger,
@@ -1157,7 +1169,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                             // the menu, and a nested panel would be hidden with it.
                             Div(class: .chatMenuPanel) {
                                 Div(class: .catPanelHead) {
-                                    ArcButton(component: nil, class: .catPanelBack) {
+                                    ArcButton(id: "sm-catback-\(encID)", component: nil, class: .catPanelBack) {
                                         WebUIIcon(.chevronLeft, size: .small)
                                     }
                                     .title("Back")
@@ -1165,13 +1177,13 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                                     Span(class: .catPanelTitle) { Text("Move to Category") }
                                 }
                                 Div(class: .catPanelList) {
-                                    ArcButton(component: nil, class: ClassName(catID == nil ? "menu-sel" : "")) {
+                                    ArcButton(id: "sm-uncat-\(encID)", component: nil, class: ClassName(catID == nil ? "menu-sel" : "")) {
                                         Text("No Project")
                                         if catID == nil { WebUIIcon(.check, size: .small) }
                                     }
                                     .action(ChatMenuAction.uncategorize(s.id))
                                     for c in settings.chatCategories {
-                                        [ArcButton(component: nil, class: ClassName(c.id == catID ? "menu-sel" : "")) {
+                                        [ArcButton(id: "sm-cat-\(enc(c.id)).\(encID)", component: nil, class: ClassName(c.id == catID ? "menu-sel" : "")) {
                                             CatDot {}
                                                 .attribute("style", "background:\(c.color)")
                                             Span {
@@ -1190,7 +1202,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                         .id("menu-\(encID)")
                         .dismissibleOpen(menuOpen ? menuSerial : nil)
                     }
-                    .onAction(ChatMenuAction.self, id: "chat-menu") { action, _ in
+                    .onAction(ChatMenuAction.self, id: "chat-menu-actions") { action, _ in
                         guard let controller = await self.controller else { return .fragments([]) }
                         return await controller.handleChatMenu(action)
                     }

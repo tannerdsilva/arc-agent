@@ -88,8 +88,12 @@ extension ArcWebUITestRoot {
 			        "a modal dialog must be announced as one")
 			#expect(form?.contains("aria-labelledby=\"rename-title\"") == true,
 			        "the dialog must be named by its title")
-			#expect(form?.contains("data-component-id=\"rename-form\"") == true,
-			        "the form registers its own submit — `handleChatMenuSubmit` reads `rename-id`/`rename-name` there")
+			// the submit boundary keeps the historical `chat-menu` routing id:
+			// the browser matrix's rename card asserts `postTo === 'chat-menu'`.
+			// the row menu's action container is `chat-menu-actions`, so the
+			// one-handler-per-component-id router never overwrites this submit.
+			#expect(form?.contains("data-component-id=\"chat-menu\"") == true,
+			        "the form registers its own submit under the historical `chat-menu` id — `handleChatMenuSubmit` reads `rename-id`/`rename-name` there")
 
 			let field = Self.openTag(html, id: "rename-name")
 			#expect(field?.contains("name=\"rename-name\"") == true, "the field must post as `rename-name`")

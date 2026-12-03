@@ -1,5 +1,6 @@
 import Testing
 @testable import ArcWebUI
+import ArcAgentCore
 import WebUICore
 
 extension ArcWebUITestRoot {
@@ -68,7 +69,7 @@ extension ArcWebUITestRoot {
             let router = EventRouter()
             let controller = Controller(app: Self.app, push: Self.push)
             controller.wireGroup_chat(router)
-            #expect(router.hostHandlerCount == 43, "chat group registration drifted: the session list registers at render time")
+            #expect(router.hostHandlerCount == 43, "chat group registration drifted: the session list (`sess-list`) and its rows register at render time, not at boot")
         }
 
         // settings register at render time across `settingsMain`'s sections,
@@ -112,7 +113,7 @@ extension ArcWebUITestRoot {
             let router = EventRouter()
             let controller = Controller(app: Self.app, push: Self.push)
             controller.wireGroup_chatmenu(router)
-            #expect(router.hostHandlerCount == 5, "chatmenu group registration drifted: the row menu registers at render time")
+            #expect(router.hostHandlerCount == 5, "chatmenu group registration drifted: the row menu (`chat-menu-actions`) and the rename dialog register at render time")
         }
 
         @Test("every workspaces handler is registered after wireGroup_workspaces")
@@ -173,6 +174,38 @@ extension ArcWebUITestRoot {
                     "one action container for the row verbs and one submit for the add form")
             #expect(html.contains("data-component-id=\"todos\""), "the card is the action container")
             #expect(html.contains("data-component-id=\"todo-add-form\""), "the form owns its submit")
+        }
+
+        @Test("the session list and row menu register in the render pass")
+        func sessionListRegistersAtRenderTime() async throws {
+            var fixture = AppState.RenderFixture()
+            fixture.sessions = [
+                Session(id: "sess-a", title: "Session A", messageCount: 2),
+                Session(id: "sess-b", title: "Session B", messageCount: 1),
+            ]
+            fixture.activeSessionID = "sess-a"
+            let app = AppState(renderFixture: fixture)
+            let router = EventRouter()
+            let html = await RenderContext.$current.withValue(
+                RenderContext(router: router, session: .default)
+            ) {
+                await app.chatPanel().markup.html
+            }
+            #expect(router.handlerCount(in: .default) == 2,
+                    "one chat-row container (`sess-list`) and one row-menu container (`chat-menu-actions`); one registration serves every row")
+            #expect(html.contains("data-component-id=\"sess-list\""),
+                    "the list body owns the row clicks")
+            #expect(html.contains("data-component-id=\"chat-menu-actions\""),
+                    "the menu wrapper owns the row menu; it is not `chat-menu`, which the rename form's submit boundary keeps")
+            let encA = enc("sess-a")
+            #expect(html.contains("id=\"s-open-\(encA)\""),
+                    "the row opener keeps the DOM id the browser matrix clicks")
+            #expect(html.contains("data-action=\"chat-row~open~sess-a\""),
+                    "and the typed action the render-time container decodes")
+            #expect(html.contains("id=\"sm-rename-\(encA)\"")
+                    && html.contains("id=\"sm-copy-\(encA)\"")
+                    && html.contains("id=\"sm-pin-\(encA)\""),
+                    "the row menu's entries keep the DOM ids the browser matrix targets")
         }
 
         @Test("every cron handler is registered after wireGroup_cron")
