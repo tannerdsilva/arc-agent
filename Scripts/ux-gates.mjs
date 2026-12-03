@@ -2097,9 +2097,22 @@ async function runScroll() {
     pre = await ev(`uxGates.scrollState()`);
   }
   out.preconditions = pre;
+  // the jump control is keyed on the ENGINE's away state, so its visibility is a
+  // CONSEQUENCE of that state, never a fixed boot value: hidden while the reader
+  // is at the tail, shown while away. the old form asserted `display:none`
+  // outright, which held only while the engine had not yet evaluated the
+  // scroller — measured: the 4.0.0 engine boots with `data-follow-state` absent
+  // (so the `:has([data-follow-state="away"])` rule never fires), while the 5.0
+  // engine's first evaluation reports the truth, so a transcript opened at the
+  // top is `away` and the control is correctly visible. asserting the pairing
+  // keeps the row's guarantee (the control is state-keyed) and drops the
+  // accidental assumption that a chat always boots at its tail.
+  const btnHidden = pre && pre.btnDisplay === 'none';
+  const btnShown = pre && pre.btnDisplay !== 'none';
   const preOk = !!(pre && pre.present && pre.follow === 'bottom' && pre.readingKeys
-    && pre.key && pre.tabindex === '0' && pre.btnPresent && pre.btnDisplay === 'none');
-  record('scroll', 'the scroller states follow, reading keys, a per-session key and a hidden jump control', preOk, pre);
+    && pre.key && pre.tabindex === '0' && pre.btnPresent
+    && (pre.away === 'away' ? btnShown : btnHidden));
+  record('scroll', 'the scroller states follow, reading keys, a per-session key and a state-keyed jump control', preOk, pre);
   if (!preOk) return;
 
   // ---- UX-39: the rail round-trip restores THIS chat's offset -------------
