@@ -115,8 +115,8 @@ if make verify >"$verify_log" 2>&1; then
 	fi
 	pin=$(grep -E 'no-webui at ' "$verify_log" | tail -1)
 	case "$pin" in
-		*248c632*) pass "the pin is no-webui 4.0.0 at 248c632 ($(printf '%s' "$pin" | sed 's/^ *//'))" ;;
-		*) fail "the pin is no-webui 4.0.0 at 248c632 (got: ${pin:-none})" ;;
+		*8d6ef0a*) pass "the pin is no-webui 6.0.0 at 8d6ef0a (8d6ef0acc826c416b23250d2d573d5585c853448) ($(printf '%s' "$pin" | sed 's/^ *//'))" ;;
+		*) fail "the pin is no-webui 6.0.0 at 8d6ef0a (8d6ef0acc826c416b23250d2d573d5585c853448) (got: ${pin:-none})" ;;
 	esac
 else
 	tail -25 "$verify_log" | sed 's/^/      /'

@@ -1,5 +1,5 @@
 {
-  "originHash" : "b39622e626e5a3f892ba88fcfca6c0d24e733906eae7250d055186ec4f866b44",
+  "originHash" : "31551e5041b3bd78b3fbe85e21a1c0a435236a1722546a3d64be0b73c80b8a48",
   "pins" : [
     {
       "identity" : "async-http-client",
@@ -42,7 +42,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/tannerdsilva/no-webui.git",
       "state" : {
-        "revision" : "b7ae123b32453f7eeb5950fefab78ee35a137fa0"
+        "revision" : "8d6ef0acc826c416b23250d2d573d5585c853448"
       }
     },
     {
