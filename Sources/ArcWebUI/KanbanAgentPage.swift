@@ -62,7 +62,7 @@ extension AppState {
                             Div { Text("Could not load the board: \(error)") }
                         }
                     }
-                    .attribute("style", "padding:0")
+                    .style(.padding, .zero)
                     .onAction(KanbanAgentAction.self, id: "kanban") { action, _ in
                         guard let controller = await self.controller else { return .fragments([]) }
                         return await controller.handleKbaClick(action)
@@ -77,7 +77,7 @@ extension AppState {
                             Div { Text("No board loaded — press + Column to create one.") }
                         }
                     }
-                    .attribute("style", "padding:0")
+                    .style(.padding, .zero)
                     .onAction(KanbanAgentAction.self, id: "kanban") { action, _ in
                         guard let controller = await self.controller else { return .fragments([]) }
                         return await controller.handleKbaClick(action)
@@ -112,7 +112,11 @@ extension AppState {
                 Div(class: .kbTopbarActions) {
                     ArcButton(id: "kba-dot", component: nil, class: .iconMini) {
                         Span {}
-                            .attribute("style", "width:8px;height:8px;border-radius:4px;background:\(health.0);display:inline-block")
+                            .width(.px(8))
+                            .height(.px(8))
+                            .style(.borderRadius, .px(4))
+                            .style("background", health.0)
+                            .display("inline-block")
                     }
                     .title(health.1)
                     ArcButton("+ Column", component: nil, class: .ghostBtn)
@@ -165,7 +169,7 @@ extension AppState {
                     [kbCardSheet(card, doc: doc)]
                 }
             }
-            .attribute("style", "padding:0")
+            .style(.padding, .zero)
             .onAction(KanbanAgentAction.self, id: "kanban") { action, _ in
                 guard let controller = await self.controller else { return .fragments([]) }
                 return await controller.handleKbaClick(action)
@@ -226,7 +230,7 @@ extension AppState {
             LrSub { Text("\(readiness) · gen \(card.generation)") }
         }
         .action(KanbanAgentAction.card(card.id))
-        .attribute("style", "text-align:left")
+        .textAlign(.left)
     }
 
     // ── Popover forms ────────────────────────────────────────────────────

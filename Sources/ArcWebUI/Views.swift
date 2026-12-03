@@ -472,7 +472,7 @@ extension AppState {
                                 ArcButton("", id: "cm-color-\(hex)", component: nil, class: ClassName(.menuSwatch, .when(c == catColor, .sel)))
                                     .data("color", c)
                                     .aria(.label(c))
-                                    .attribute("style", "background:\(c)")
+                                    .style("background", c)
                             }
                         }
                     }
@@ -482,7 +482,7 @@ extension AppState {
                     ArcButton("Delete", id: "cm-del-\(cid)", component: nil, class: ClassName(.ctxItem, .ctxDanger))
                 }
                 .data("component-id", "cat-menu")
-                .attribute("style", "left:\(left)px;top:\(top)px")
+                .style(.custom("left"), .px(left)).style(.custom("top"), .px(top))
             }
         }
     }
@@ -510,7 +510,7 @@ extension AppState {
                 Div(class: .ctxPaneRow) {
                     Span(class: .ctxPaneLabel) { Text(r.label) }
                     Div(class: .ctxPaneBar) {
-                        Div(class: .ctxPaneFill) {}.attribute("style", "width:\(pct)%")
+                        Div(class: .ctxPaneFill) {}.width(.percent(Double(pct)))
                     }
                     Span(class: .ctxPaneTokens) { Text(fmtTokens(r.tokens)) }
                 }
@@ -524,7 +524,7 @@ extension AppState {
                 Div(class: ClassName(.ctxPaneRow, .ctxPaneTotal)) {
                     Span(class: .ctxPaneLabel) { Text("Total") }
                     Div(class: .ctxPaneBar) {
-                        Div(class: .ctxPaneFill) {}.attribute("style", "width:\(pct)%")
+                        Div(class: .ctxPaneFill) {}.width(.percent(Double(pct)))
                     }
                     Span(class: .ctxPaneTokens) { Text(fmtTokens(sum)) }
                 }
@@ -856,7 +856,7 @@ extension AppState {
                         Div(class: ClassName(.catChip, .when(active, .active))) {
                             ArcButton(id: "cat-\(cid)", component: nil, class: .catChipBtn) {
                                 CatDot {}
-                                    .attribute("style", "background:\(cat.color)")
+                                    .style("background", cat.color)
                                 Span { Text(cat.name) }
                             }
                             ArcButton(id: "cat-del-\(cid)", component: nil, class: .chipX) {
@@ -867,7 +867,7 @@ extension AppState {
                     } else {
                         ArcButton(id: "cat-\(cid)", component: nil, class: ClassName(.catChip, .when(active, .active))) {
                             CatDot {}
-                                .attribute("style", "background:\(cat.color)")
+                                .style("background", cat.color)
                             Span { Text(cat.name) }
                         }
                         .aria(.pressed(activeCategory == cat.id ? .yes : .no))
@@ -915,7 +915,7 @@ extension AppState {
                 [Input(name: field, type: .radio, value: c)
                     .class(ClassName(.catSwatch).value)
                     .flag(.checked, when: i == 0)
-                    .attribute("style", "background:\(c)")
+                    .style("background", c)
                     .aria(.label(c))]
             }
         }
@@ -1112,7 +1112,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                         Div(class: .menuLeft) {
                             if !catColor.isEmpty {
                                 Span(class: ClassName(.catDot, .catRowdot)) {}
-                                    .attribute("style", "background:\(catColor)")
+                                    .style("background", catColor)
                                     .title(catName)
                             }
                         }
@@ -1188,7 +1188,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                                     for c in settings.chatCategories {
                                         [ArcButton(id: "sm-cat-\(enc(c.id)).\(encID)", component: nil, class: c.id == catID ? ClassName(.menuSel) : ClassName()) {
                                             CatDot {}
-                                                .attribute("style", "background:\(c.color)")
+                                                .style("background", c.color)
                                             Span {
                                                 Text(c.name)
                                                 if c.id == catID { WebUIIcon(.check, size: .small) }
@@ -1762,7 +1762,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                         }
                     }
                 }
-                .attribute("style", "justify-content:center")
+                .style("justify-content", "center")
             }
         }
     }
@@ -2181,7 +2181,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     }
                     msgFootHTML(finalMsg, rawIdx: turnIndex + finalIdx, sessionID: sessionID)
                 }
-                .attribute("style", "max-width:100%;width:100%")
+                .maxWidth(.percent(100)).width(.percent(100))
             }
         }
         .id("turn-\(turnIndex)")
@@ -2377,7 +2377,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                         }
                         msgFootHTML(m, rawIdx: rawIdx, sessionID: sessionID)
                     }
-                    .attribute("style", "max-width:100%;width:100%")
+                    .maxWidth(.percent(100)).width(.percent(100))
                 }
                 if rawIdx >= 0 {
                     block.id("msg-\(rawIdx)")
@@ -2412,7 +2412,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     }
                 }
                 let block = Div(class: ClassName(.msg, .assistant)) {
-                    Div { keyed }.attribute("style", "width:100%")
+                    Div { keyed }.width(.percent(100))
                 }
                 if rawIdx >= 0 {
                     block.id("msg-\(rawIdx)")
@@ -2557,7 +2557,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                             Text(" " + (live.error ?? "Turn failed"))
                         }
                     }
-                    .attribute("style", "color:var(--danger)")
+                    .style(.color, .var("--danger"))
                 case "approval":
                     LiveStatus {
                         Span {
@@ -2604,12 +2604,12 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     }
                 }
                 .id("live-turn-body")
-                .attribute("style", "white-space:pre-wrap")
+                .style("white-space", "pre-wrap")
                 if mode == "transparent_stream" && !live.toolChips.isEmpty {
                     ToolPills { TrustedMarkup(live.toolChips.joined(), from: .other("tool-chips")) }
                 }
             }
-            .attribute("style", "width:100%")
+            .width(.percent(100))
         }
         .id("live-turn")
         .data("streaming", "true")
@@ -3636,7 +3636,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                         }
                     }
                 }
-                .attribute("style", "justify-content:center")
+                .style("justify-content", "center")
             }
         }
     }
@@ -3863,7 +3863,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                         Div { Text("Select a profile to see its details.") }
                     }
                 }
-                .attribute("style", "justify-content:center")
+                .style("justify-content", "center")
             }
         }
     }
@@ -4155,7 +4155,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                 Div { Text(message) }
             }
         }
-        .attribute("style", "justify-content:center")
+        .style("justify-content", "center")
     }
 
     /// the scroll container every detail main wraps its card in.
@@ -4684,7 +4684,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                           attributes: [("data-component-id", "mcp-name-input"),
                                        ("autofocus", "")])
                     Small("How the agent selects this server. Lowercase letters, digits, '-' and '_'.")
-                        .attribute("style", "color:var(--muted);font-size:0.75em")
+                        .style(.color, .var("--muted")).style(.fontSize, .em(0.75))
                 }
                 WebUIField(label: "Command", controlID: "mcp-command-input") {
                     Input(field: "mcp-command-input",
@@ -4692,7 +4692,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                           value: formValues["mcp-command-input"] ?? "",
                           attributes: [("data-component-id", "mcp-command-input")])
                     Small("One executable, resolved through PATH. arc ships its own MCP server: Command `arc`, Arguments `tools`, `mcp`, `serve`.")
-                        .attribute("style", "color:var(--muted);font-size:0.75em")
+                        .style(.color, .var("--muted")).style(.fontSize, .em(0.75))
                 }
                 WebUIField(label: "Arguments (one per line)", controlID: "mcp-args-input") {
                     TextArea(field: "mcp-args-input",
@@ -4700,7 +4700,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                              value: formValues["mcp-args-input"] ?? "", rows: 4)
                         .data("component-id", "mcp-args-input")
                     Small("Passed verbatim as argv — quotes are not interpreted, so an argument containing spaces works as typed.")
-                        .attribute("style", "color:var(--muted);font-size:0.75em")
+                        .style(.color, .var("--muted")).style(.fontSize, .em(0.75))
                 }
                 WebUIField(label: "Environment (KEY=VALUE, one per line)", controlID: "mcp-env-input") {
                     TextArea(field: "mcp-env-input",
@@ -4708,7 +4708,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                              value: formValues["mcp-env-input"] ?? "", rows: 3)
                         .data("component-id", "mcp-env-input")
                     Small("arc strips its own ARC_/OPENAI_/ANTHROPIC_ variables from every MCP server — this is how a server gets its own credentials.")
-                        .attribute("style", "color:var(--muted);font-size:0.75em")
+                        .style(.color, .var("--muted")).style(.fontSize, .em(0.75))
                 }
             }
             RowActionsMain {
@@ -4732,12 +4732,12 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     AkvRow {
                         Text(key)
                         Small(" (\(schemaTypeLabel(prop)))")
-                            .attribute("style", "color:var(--muted)")
+                            .style(.color, .var("--muted"))
                     } value: {
                         Text(schemaOneLine(prop))
                         if req.contains(key) {
                             McBadge { Text("required") }
-                                .attribute("style", "margin-left:6px")
+                                .margin(.left, .px(6))
                         }
                     }
                 }
@@ -4918,7 +4918,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     .id("al-tool-cap-wrap")
                     .wire("al-tool-cap", on: .change)
                 }
-                .attribute("style", "margin-top:14px")
+                .margin(.top, .px(14))
                 SettingRow {
                     Text("Unlimited per-tool calls")
                     Small("No synthetic call cap for any tool in a turn.")
@@ -4929,7 +4929,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     .id("al-tool-cap-unl-wrap")
                     .wire("al-tool-cap-unlimited", on: .change)
                 }
-                .attribute("style", "margin-top:14px")
+                .margin(.top, .px(14))
                 SettingRow {
                     Text("Max turn duration (seconds)")
                     Small("Wall-clock cap on each turn; the turn is interrupted when the budget runs out. Leave Unlimited on for long tasks.")
@@ -4940,7 +4940,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     .id("al-turn-duration-wrap")
                     .wire("al-turn-duration", on: .change)
                 }
-                .attribute("style", "margin-top:14px")
+                .margin(.top, .px(14))
                 SettingRow {
                     Text("Unlimited turn duration")
                     Small("No time cap: a turn runs until the agent finishes (the default).")
@@ -4976,7 +4976,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
         return Div {
             DetailCard {
                 Heading("Skills", level: .h3)
-                    .attribute("style", "margin:0 0 6px")
+                    .style(.margin, .custom("0 0 6px"))
                 SettingRow {
                     Text("Agent can create/edit skills")
                     Small("When off, skill_creation and skill_edit refuse, and write_file/terminal refuse writes under the skills directory. Skills become readable-only.")
@@ -4988,7 +4988,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     Text("Locked skills")
                     Small("Individually locked skills cannot be edited (skill_edit refuses them).")
                 }
-                .attribute("style", "margin:10px 0 4px")
+                .style(.margin, .custom("10px 0 4px"))
                 Div(class: .apSkillsScroll) {
                     if skills.isEmpty {
                         EmptyHint { Text("No skills discovered yet.") }
@@ -5010,7 +5010,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
             }
             DetailCard {
                 Heading("Profile (MEMORY / USER / SOUL)", level: .h3)
-                    .attribute("style", "margin:0 0 6px")
+                    .style(.margin, .custom("0 0 6px"))
                 SettingRow {
                     Text("Agent can edit the profile")
                     Small("When off, profile_edit and the memory tool refuse writes to MEMORY/USER/SOUL, and write_file/terminal refuse those files.")
@@ -5022,7 +5022,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     Text("Locked profile files")
                     Small("These cannot be edited by the agent while locked. AGENTS.md is workspace-scoped and stays outside the profile.")
                 }
-                .attribute("style", "margin:10px 0 4px")
+                .style(.margin, .custom("10px 0 4px"))
                 Div {
                     for f in profileFiles {
                         SettingRow {
@@ -5075,13 +5075,13 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
             Heading("Storage", level: .h2)
             DetailCard {
                 Heading("Storage medium", level: .h3)
-                    .attribute("style", "margin:0 0 6px")
+                    .style(.margin, .custom("0 0 6px"))
                 DetailSub {
                     Text("Where sessions, memory and profiles are saved. Picking a medium only stages it — press ")
                     Strong("Save and Connect")
                     Text(" to actually switch.")
                 }
-                .attribute("style", "margin-bottom:10px")
+                .margin(.bottom, .px(10))
                 Div(class: ClassName(.setRow, .setRowStackLg)) {
                     Div(class: .setLabel) {
                         Text("Connected storage")
@@ -5194,17 +5194,17 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                             Strong("Save and Connect")
                             Text(".")
                         }
-                        .attribute("style", "margin:2px 0 0 0")
+                        .style(.margin, .custom("2px 0 0 0"))
                     }
                 }
             }
             DetailCard {
                 Heading("Tessera storages", level: .h3)
-                    .attribute("style", "margin:0 0 6px")
+                    .style(.margin, .custom("0 0 6px"))
                 DetailSub {
                     Text("Connections to different Tessera relays (signed NOSTR event stores). A connection must be complete (IP, port, public key, client private key) before it can be picked and connected to.")
                 }
-                .attribute("style", "margin-bottom:10px")
+                .margin(.bottom, .px(10))
                 if connections.isEmpty {
                     EmptyHint { Text("No tessera storages configured.") }
                 } else {
@@ -5396,13 +5396,13 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
     // MARK: - settings · appearance
 
     private func settingsAppearanceSection() -> some WebUI.View {
-        let themeDefs: [(key: String, label: String, icon: IconName, preview: String)] = [
+        let themeDefs: [(key: String, label: String, icon: IconName, bg: String, border: String)] = [
             ("light", "Light", .sun,
-             "background:#FFFFFF;border:1px solid rgba(0,0,0,0.14)"),
+             "#FFFFFF", "1px solid rgba(0,0,0,0.14)"),
             ("dark", "Dark", .moon,
-             "background:#0D1117;border:1px solid rgba(255,255,255,0.10)"),
+             "#0D1117", "1px solid rgba(255,255,255,0.10)"),
             ("system", "System", .monitor,
-             "background:linear-gradient(100deg,#FFFFFF 0%,#8B8B93 52%,#15151A 100%);border:1px solid rgba(0,0,0,0.12)"),
+             "linear-gradient(100deg,#FFFFFF 0%,#8B8B93 52%,#15151A 100%)", "1px solid rgba(0,0,0,0.12)"),
         ]
         let actOpts: [(String, String)] = [
             ("compact_worklog", "Compact Worklog"),
@@ -5444,7 +5444,8 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                                 Span(class: .thmPreview) {
                                     Span(class: .thmIc) { WebUIIcon(t.icon, size: .medium) }
                                 }
-                                .attribute("style", t.preview)
+                                .style("background", t.bg)
+                                .style("border", t.border)
                                 Span(class: .thmLabel) { Text(t.label) }
                             }
                             .data("theme-choice", t.key)
@@ -5473,7 +5474,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                             ArcButton(id: "fsz-\(s.rawValue)",
                                       class: ClassName(.fontSizePickBtn, .when(active, .active))) {
                                 Span(class: .fszPreview) { Text("Aa") }
-                                    .attribute("style", "font-size:\(s.previewPx)")
+                                    .style(.fontSize, .custom(s.previewPx))
                                 Span(class: .fszLabel) { Text(s.label) }
                             }
                             .title(s.label)
@@ -5511,7 +5512,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                                 Span(class: .schemeDots) {
                                     for d in entry.swatch.dropFirst() {
                                         Span(class: .schemeDot) {}
-                                            .attribute("style", "background:\(d)")
+                                            .style("background", d)
                                     }
                                 }
                                 Span(class: .schemeName) { Text(entry.label) }
@@ -5519,7 +5520,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                             .data("scheme-choice", entry.id)
                             .title(entry.label)
                             .aria(.pressed(active ? .yes : .no))
-                            .attribute("style", "--sw-accent:\(accent)")]
+                            .cssVar("--sw-accent", .color(accent))]
                         }
                     }
                     // the scheme grid registers its boundary in this render pass.
@@ -6470,7 +6471,7 @@ extension AppState {
                     .title("Delete column")
                 }
             }
-            .attribute("style", "--colc:\(col.color)")
+            .cssVar("--colc", .color(col.color))
             Div(class: .kbCards) {
                 if cards.isEmpty {
                     Div(class: .kbEmpty) { Text("No cards") }
@@ -6505,7 +6506,7 @@ extension AppState {
                         ArcButton("Add", class: .primaryBtn, type: .submit)
                         ArcButton("Cancel", id: "kb-addcard-cancel", component: nil, class: .ghostBtn)
                     }
-                    .attribute("style", "justify-content:flex-end")
+                    .style("justify-content", "flex-end")
                 }
                 .data("component-id", "kb-addcard-form")
             } else {
@@ -6612,10 +6613,10 @@ extension AppState {
                                         }
                                         Div { Text("Project context is read automatically when an AGENTS.md is present.") }
                                     }
-                                    .attribute("style", "font-size:1em;padding:18px 6px")
+                                    .style(.fontSize, .em(1)).padding(vertical: .px(18), horizontal: .px(6))
                                 }
                             }
-                            .attribute("style", "margin-top:14px")
+                            .margin(.top, .px(14))
                         }
                     }
                 } else if memoryEdit {
@@ -6699,7 +6700,7 @@ extension AppState {
                                     sectionViews
                                 }
                             }
-                            .attribute("style", "margin-top:14px")
+                            .margin(.top, .px(14))
                         }
                     }
                 }
@@ -6710,7 +6711,7 @@ extension AppState {
                         Div { Text("Select a document from the panel.") }
                     }
                 }
-                .attribute("style", "justify-content:center")
+                .style("justify-content", "center")
             }
         }
 
@@ -6969,7 +6970,7 @@ extension AppState {
                     DetailSub {
                         Text(wsNewMode == "file" ? "New file" : "New folder")
                     }
-                    .attribute("style", "margin-bottom:6px")
+                    .margin(.bottom, .px(6))
                     Input(field: "ws-new-name",
                           placeholder: wsNewMode == "file" ? "file name (e.g. notes.txt)" : "folder name",
                           attributes: [
@@ -7161,7 +7162,7 @@ extension AppState {
                             WsName { Text(name) }
                             workspaceDeleteX(encPath)
                         }
-                        .attribute("style", "padding-left:\(pad)px")
+                        .padding(.left, .px(pad))
                         .title(rp)
                     )
                     if isExp { walk(entry, prefix: rp, depth: depth + 1) }
@@ -7172,7 +7173,7 @@ extension AppState {
                             WsName { Text(name) }
                             workspaceDeleteX(encPath)
                         }
-                        .attribute("style", "padding-left:\(pad + 4)px")
+                        .padding(.left, .px(pad + 4))
                         .title(rp)
                     )
                 }

@@ -62,11 +62,11 @@ extension ArcWebUITestRoot {
 		func styleAttributesAreData() throws {
 			let source = try Self.viewsSource()
 			// the rule: a `style` attribute may hold `--*` declarations and nothing
-			// else — the arithmetic belongs to the sheet. the phase-7 builders still
-			// hand-write a few (`padding-left`, `margin-top`); this pin is written to
-			// shrink to zero as they convert, so it is a ratchet, not a rubber stamp.
-			let inline = source.components(separatedBy: "style=\\").count - 1
-			#expect(inline <= 20, "inline style occurrences grew: \(inline)")
+			// else — the arithmetic belongs to the sheet. M6b moved the last
+			// hand-written style out of this file, so the ratchet is now a floor:
+			// any `style=\` in Views.swift is a regression, not a budget.
+			let inline = source.components(separatedBy: "style=\\\"").count - 1
+			#expect(inline == 0, "inline style occurrences reappeared: \(inline)")
 		}
 	}
 }

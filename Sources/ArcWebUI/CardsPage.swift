@@ -213,7 +213,7 @@ extension AppState {
                     LrName { Text(task.title) }
                     LrSub { Text("p\(task.priority)\(task.assignee.map { " · \($0)" } ?? "")\(task.currentRun != nil ? " · run live" : "")") }
                 }
-                .attribute("style", "text-align:left")
+                .textAlign(.left)
             }
             return Div(class: .kbCol) {
                 Div(class: .kbColHead) {

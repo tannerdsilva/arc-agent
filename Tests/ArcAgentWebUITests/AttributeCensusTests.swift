@@ -10,8 +10,9 @@ extension ArcWebUITestRoot {
     /// The census began with the `aria-*`/`data-*` families and now polices every
     /// non-`style` name (`role`, `tabindex`, `title`, `spellcheck`, `autocomplete`,
     /// `min`, `step`, `draggable`, …): M6a moved the last raw pair to an
-    /// `ElementAttribute` case, so the floor is zero. `style` is out of scope until
-    /// its own slice moves it to `CSSLength`.
+    /// `ElementAttribute` case, so the floor is zero. `style` moved to the typed
+    /// `.style(_:_:)` door in M6b and is policed by `InlineStyleCensusTests`; this
+    /// census owns the non-style vocabulary.
     ///
     /// The reason this is a test and not a convention: a hand-written attribute is a
     /// *string*, so nothing checks that the name is spelled correctly, that the value is
@@ -76,8 +77,8 @@ extension ArcWebUITestRoot {
         ///
         /// the unit is the *constructor call*, not the key: `.attribute("title", p)`
         /// and `.attribute("tabindex", "\(row)")` are both the untyped path, whatever
-        /// the name. `style` is the one survivor — it has no `ElementAttribute` case
-        /// yet and moves to `CSSLength` in its own slice.
+        /// the name. `style` is excluded here because the inline-style census owns
+        /// that spelling; every other name has an `ElementAttribute` case.
         static func nonStyleRawAttributes(in files: [(name: String, text: String)]) -> [String] {
             var found: [String] = []
             for file in files {
@@ -153,7 +154,7 @@ extension ArcWebUITestRoot {
             // the type already owns. an empty floor is the only passing number.
             let offenders = Self.nonStyleRawAttributes(in: try Self.webUISources())
             #expect(offenders.isEmpty, """
-                the raw `.attribute("name", value)` path is retired for every name but `style` — \
+                the raw `.attribute("name", value)` path is retired for every non-style name — \
                 each one has an `ElementAttribute` case:
                 \(offenders.joined(separator: "\n"))
                 """)
@@ -162,7 +163,8 @@ extension ArcWebUITestRoot {
         @Test("the raw-attribute census fires on a planted defect")
         func rawAttributeCensusFires() {
             // the floor is worthless if it cannot see the construct it forbids,
-            // or if it mistakes `style` (not yet migrated) for a violation.
+            // or if it mistakes `style` (policed by the inline-style census) for a
+            // violation.
             let planted: [(name: String, text: String)] = [
                 (name: "Planted.swift", text: #"        .attribute("role", "dialog")"#),
                 (name: "Planted.swift", text: #"        .attribute("tabindex", "\(row)")"#),

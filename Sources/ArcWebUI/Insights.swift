@@ -145,7 +145,7 @@ extension AppState {
                 PanelTitle { Text("Insights") }
             }
             DetailSub { Text("Usage analytics") }
-                .attribute("style", "padding:4px 2px 10px")
+                .style(.padding, .custom("4px 2px 10px"))
             Div(class: .insRangeWrap) {
                 Label("Daily token range", for: "ins-range", class: .insRangeLabel)
                 Select(
@@ -273,7 +273,7 @@ extension AppState {
                 dailyTokensGraph()
             }
         }
-        .attribute("style", "padding:18px 22px")
+        .padding(vertical: .px(18), horizontal: .px(22))
     }
 
     /// Start-of-range date for the daily graph (inclusive).
@@ -305,7 +305,7 @@ extension AppState {
             let tip = "\(Self.dayLabel(day)) — \(Self.fmtCount(v)) tokens"
             let cls: ClassName = v == 0 ? ClassName(.insBar, .insBarEmpty) : .insBar
             return Div(class: cls) {}
-                .attribute("style", "height:\(pct)%")
+                .height(.percent(Double(pct)))
                 .title(tip)
         }
 
@@ -331,7 +331,7 @@ extension AppState {
                 }
                 Span(class: .insYtick) {}
             }
-            .attribute("style", "bottom:\(frac * 100)%")
+            .style("bottom", "\(frac * 100)%")
         }
 
         return Div(class: .insChartWrap) {
