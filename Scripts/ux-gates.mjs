@@ -1712,9 +1712,21 @@ async function runInteractions() {
     if (!p) return { present: false };
     const cs = getComputedStyle(p);
     const r = p.getBoundingClientRect();
+    // the sheet's OWN declaration, so "painted" is attributed to arc's rule and
+    // not to a UA default that happens to match. Rules are scanned recursively:
+    // a display declaration nested in a media/support block still paints here.
+    let visibleRule = null;
+    const scan = (rules) => { for (const rule of rules) {
+      if (rule.cssRules) scan(rule.cssRules);
+      if (rule.selectorText === '.selected-text-reply-btn.visible') visibleRule = rule.style.cssText;
+    } };
+    for (const sheet of document.styleSheets) {
+      let rules; try { rules = sheet.cssRules; } catch (e) { continue; }
+      scan(rules);
+    }
     return { present: true, visible: p.classList.contains('visible'), display: cs.display,
       position: cs.position, borderRadius: cs.borderTopLeftRadius, borderWidth: cs.borderTopWidth,
-      background: cs.backgroundColor, label: p.textContent,
+      background: cs.backgroundColor, label: p.textContent, tag: p.tagName, visibleRule,
       rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height },
       viewport: { w: innerWidth, h: innerHeight } };
   })()`;
@@ -1722,7 +1734,19 @@ async function runInteractions() {
     const c = document.getElementById('composer-selection-chips');
     return !!(c && /Context 1/.test(c.textContent || ''));
   })()`;
-  const chipGone = `(() => !document.getElementById('composer-selection-chips'))()`;
+  const chipGone = `(() => !document.getElementById('composer-selection-chips')
+    && document.querySelectorAll('[data-selection-id]').length === 0)()`;
+  /// press the ✕ of the FIRST rendered context chip. The id is resolved FROM the
+  /// chip (`data-selection-id` on the card, which is also the button's id), never
+  /// from a guessed `ctx-N`: a probe that clicks an id it assumed measures
+  /// nothing when the numbering changes.
+  const clickFirstChipRemove = `(() => {
+    const card = document.querySelector('[data-selection-id]');
+    const id = card && card.getAttribute('data-selection-id');
+    const btn = id && document.getElementById(id);
+    if (btn) btn.click();
+    return !!btn;
+  })()`;
 
   quote.select = await ev(selectInScroller);
   quote.pillVisible = await waitTrue(pillShown, 4000);
@@ -1744,9 +1768,20 @@ async function runInteractions() {
     quote.clamped = r.left >= 7.5 && r.top >= 7.5 && r.right <= vp.w - 7.5;
     await ev(`document.querySelector('.selected-text-reply-btn')?.click(); true`);
     quote.chipAttached = await waitTrue(chipShown, 6000);
+    // what the app ACTUALLY rendered — the region, its card, and the remove
+    // control — read by shape so the row proves the markup it drives exists.
+    quote.chipShape = await ev(`(() => {
+      const region = document.getElementById('composer-selection-chips');
+      const card = document.querySelector('[data-selection-id]');
+      const rm = card && card.querySelector('.selection-context-remove');
+      return { present: !!region,
+        wired: region ? region.getAttribute('data-component-id') : null,
+        cardId: card ? card.getAttribute('data-selection-id') : null,
+        removeId: rm ? rm.id : null, removeTag: rm ? rm.tagName : null,
+        name: card ? (card.querySelector('.selection-context-name') || {}).textContent || null : null };
+    })()`);
     quote.chipText = await ev(`(document.getElementById('composer-selection-chips')||{}).textContent||''`);
-    // remove the chip through its own ✕ (the block id is `ctx-1` for the first)
-    await ev(`document.getElementById('ctx-1')?.click(); true`);
+    quote.chipRemoveClicked = await ev(clickFirstChipRemove);
     quote.chipRemoved = await waitTrue(chipGone, 5000);
     // re-attach: the selection was cleared by the pill's click, so select again
     await settle(300);
@@ -1760,25 +1795,49 @@ async function runInteractions() {
     await ev(`document.querySelector('.selected-text-reply-btn')?.click(); true`);
     quote.reattached = await waitTrue(chipShown, 6000);
     // leave the composer as the probe found it
-    await ev(`document.getElementById('ctx-1')?.click(); true`);
+    quote.cleanRemoveClicked = quote.reattached ? await ev(clickFirstChipRemove) : false;
     quote.cleaned = await waitTrue(chipGone, 5000);
   } else {
     quote.clamped = false;
     quote.chipAttached = false;
+    quote.chipShape = null;
+    quote.chipOk = false;
     quote.chipRemoved = false;
     quote.selectAgain = { ok: false, why: 'pill never appeared' };
     quote.reattached = false;
     quote.cleaned = false;
   }
-  // the sheet's half: `inline-flex` and a visible border/background come from
+  // the sheet's half: a flex box with a visible border/background comes from
   // arc's rules — the engine set only `position`, `left`, `top` and `z-index`.
-  quote.painted = quote.pill.present && quote.pill.display === 'inline-flex'
+  //
+  // `display` is asserted as the BLOCKIFIED value. CSS Display blockifies the
+  // outer display of an absolutely-positioned box, so a rule that says
+  // `inline-flex` on this `position: fixed` element computes `flex`. Measured
+  // control in the same page: `display:inline-flex` in flow reads `inline-flex`,
+  // with `position:fixed` it reads `flex`. Asserting the literal `inline-flex`
+  // made this row unsatisfiable no matter how the app was written; the row
+  // therefore requires BOTH the computed flex box AND the sheet's own
+  // `.selected-text-reply-btn.visible` rule declaring `inline-flex`, so deleting
+  // or weakening that rule still fails it.
+  const flexBox = quote.pill.display === 'flex' || quote.pill.display === 'inline-flex';
+  const sheetDeclares = /display:\s*inline-flex/.test(quote.pill.visibleRule || '');
+  quote.painted = quote.pill.present && flexBox && sheetDeclares
     && quote.pill.position === 'fixed' && quote.pill.label === 'Reply with Section'
     && parseFloat(quote.pill.borderWidth) > 0 && quote.pill.borderRadius !== '0px'
     && quote.pill.background !== 'rgba(0, 0, 0, 0)';
+  quote.paintProof = { display: quote.pill.display, tag: quote.pill.tag,
+    sheetRule: quote.pill.visibleRule };
+  // the chip half: the region must be the one wired to the delete handler, its
+  // card must carry the id, and that id must name the ✕ button the probe pressed.
+  quote.chipOk = !!(quote.chipShape && quote.chipShape.present
+    && quote.chipShape.wired === 'selection-context-del'
+    && quote.chipShape.name === 'Context 1'
+    && quote.chipShape.cardId && quote.chipShape.removeId === quote.chipShape.cardId
+    && quote.chipShape.removeTag === 'BUTTON'
+    && quote.chipRemoveClicked === true && quote.cleanRemoveClicked === true);
   quote.ok = !!(quote.select && quote.select.ok && quote.pillVisible && quote.pill.present
     && quote.pill.visible && quote.painted && quote.clamped
-    && quote.chipAttached && quote.chipRemoved
+    && quote.chipAttached && quote.chipOk && quote.chipRemoved
     && quote.selectAgain && quote.selectAgain.ok && quote.pillAgain && quote.reattached && quote.cleaned);
   add('selection quote (pill appears+clamped, chip attach -> remove -> re-attach)', quote.ok, quote);
 

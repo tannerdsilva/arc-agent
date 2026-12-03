@@ -99,9 +99,13 @@ extension ArcWebUITestRoot {
             let composer = await app.composerHTML().markup.html
             #expect(composer.contains("id=\"composer-selection-chips\""),
                     "the composer must render the chip region it declares")
+            #expect(composer.contains("data-component-id=\"selection-context-del\""),
+                    "the chip region must be wired to the handler its ✕ dispatches: the browser gate presses this control and nothing else")
             #expect(composer.contains("Context 1"), "the chip must name the block")
             #expect(composer.contains("data-selection-id=\"ctx-1\""),
                     "the chip must carry the id its remove control targets")
+            #expect(composer.contains("class=\"selection-context-remove\""),
+                    "the chip must render the ✕ control the gate resolves by id")
             #expect(composer.contains("let answer = 42"),
                     "the chip's blockquote preview must show the selection")
         }
