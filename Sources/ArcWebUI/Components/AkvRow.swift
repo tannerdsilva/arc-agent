@@ -3,7 +3,11 @@ import WebUI
 /// A key/value row: `.akv` wrapping `.akv-k` and `.akv-v` spans.
 ///
 /// The value can be a plain string (escaped) or a view tree.
-public struct AkvRow: WebUI.View {
+///
+/// An `ArenaBackedView` over `Element`/`ViewNode`: the row is three typed
+/// elements with a class bag, so it carries no `beginElement` and no hand-built
+/// attribute text (M7).
+public struct AkvRow: ArenaBackedView {
 	public let key: ViewNode
 	public let value: ViewNode
 
@@ -15,18 +19,15 @@ public struct AkvRow: WebUI.View {
 		self.value = value()
 	}
 
-	public func render(into buffer: inout HTMLBuffer) {
-		buffer.beginElement("div", "class=\"akv\"")
-		buffer.endOpenTag()
-		buffer.beginElement("span", "class=\"akv-k\"")
-		buffer.endOpenTag()
-		key.render(into: &buffer)
-		buffer.endElement()
-		buffer.beginElement("span", "class=\"akv-v\"")
-		buffer.endOpenTag()
-		value.render(into: &buffer)
-		buffer.endElement()
-		buffer.endElement()
+	public var viewNode: ViewNode {
+		Element(.div, [.class(.akv)]) {
+			Element(.span, [.class(.akvK)]) {
+				key
+			}
+			Element(.span, [.class(.akvV)]) {
+				value
+			}
+		}.viewNode
 	}
 }
 

@@ -102,5 +102,23 @@ extension ArcWebUITestRoot {
             #expect(openCount == 4, "expected exactly two <circle> and two </circle>, got \(ring)")
             #expect(!ring.contains("Raw"))
         }
+
+        @Test("the element vocabulary has no svg or circle, which is why the ring keeps the buffer path")
+        func svgIsOutsideTheElementVocabulary() {
+            // M7 flattened every other Components/ type onto `Element` +
+            // `[ElementAttribute]`. the ring cannot follow: `Element` requires a
+            // `Tag`, `Tag` excludes the SVG namespace by decision (D1), and its
+            // validating initializer traps on a name it does not know. pin the
+            // fact so the reason is executable rather than prose — the
+            // alternative (a `Raw(UnsafeMarkup.trusted(…))` payload) is the
+            // trust door this phase exists to keep shut.
+            #expect(!Tag.isValidElementName("svg"))
+            #expect(!Tag.isValidElementName("circle"))
+            // the two names the sheet actually styles still render, and the
+            // dash values are the only inline style — one attribute, two
+            // declarations, no space and no trailing semicolon.
+            let ring = ArcRing(percentage: 0).markup.html
+            #expect(ring.contains("stroke-dasharray:61.261056745;stroke-dashoffset:61.261056745\""))
+        }
     }
 }

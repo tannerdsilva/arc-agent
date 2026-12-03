@@ -275,50 +275,47 @@ extension AppState {
     /// The one confirmation dialog. Chat and profile deletes arm their original
     /// state fields; newer guards (workspaces) arm `pendingConfirm` — so every
     /// destructive action gets the same dialog, the same Cancel/Delete pair, a
-    /// real dialog role, and (via no-webui 2.14.0) the same focus + Escape
-    /// handling.
+    /// real dialog role, and (via no-webui's focus behaviors) the same focus +
+    /// Escape handling.
     ///
-    /// Focus is the ENGINE's now — arc emits two attributes and keeps no code:
+    /// The shell is `WebUI.Dialog` (M7): the overlay owns `#modal-overlay` and
+    /// `.modal-overlay`, the card owns `role`/`aria-modal`/`aria-labelledby`
+    /// and the entry marker. Focus is the ENGINE's — arc emits attributes and
+    /// keeps no code:
     ///  - `data-focus-return` on Cancel names the control focus goes back to when
     ///    the dialog's removal patch lands (the engine's opener memo is keyed by
     ///    element id, so the target must be a visible, focusable control — see
     ///    `confirmOpenerID`);
-    ///  - `autofocus` on Cancel is the entry path: the dialog is inserted by a
-    ///    patch, and the HTML autofocus flush puts focus on its first control.
-    ///    no-webui has no "focus this dialog" behavior of its own (F3).
+    ///  - `data-focus-into="modal-cancel"` on the CARD is the entry path: the
+    ///    dialog is inserted by a patch, and the binder focuses Cancel when live
+    ///    focus is vacant or outside the card — the first open AND every later
+    ///    one. It sits on the card because the card is the region being focused
+    ///    into (no-webui 6.0.0's `Dialog`; it rode the overlay root before).
     /// `data-dismiss` is still the engine's Escape contract: `escape` fires the
     /// layer's first `[data-dismiss]` control, so Cancel is that control and
-    /// Delete never is. All three ride the button's typed `attributes` bag
-    /// rather than view modifiers: `modalHTML()` sits on a render-stack
-    /// cliff, and ONE more view modifier anywhere in this function overflows it
-    /// (see the row 1.4 defect).
+    /// Delete never is. The two remaining attributes (`data-dismiss`,
+    /// `data-focus-return`) ride the button's typed `attributes` bag rather
+    /// than view modifiers: `modalHTML()` sits on a render-stack cliff, and ONE
+    /// more view modifier anywhere in this function overflows it (see the row
+    /// 1.4 defect).
     func modalHTML() -> some WebUI.View {
         Group {
             if let req = activeConfirm {
-                Div(id: "modal-overlay", class: .modalOverlay) {
-                    Div(class: .modalCard) {
-                        Heading(req.title, level: .h3)
-                            .id("modal-title")
-                        Paragraph(req.body)
-                        Div(class: .modalActions) {
-                            ArcButton("Cancel", id: "modal-cancel", component: nil, class: .ghostBtn,
-                                      attributes: [.behavior(DismissStack())] + confirmFocusReturn(req))
-                            ArcButton("Delete", id: "modal-confirm", component: nil, class: .dangerBtn)
-                        }
-                        .wire("modal")
+                Dialog(id: "modal-overlay",
+                       titleID: "modal-title",
+                       overlayClass: .modalOverlay,
+                       cardClass: .modalCard,
+                       initialFocusID: "modal-cancel") {
+                    Heading(req.title, level: .h3)
+                        .id("modal-title")
+                    Paragraph(req.body)
+                    Div(class: .modalActions) {
+                        ArcButton("Cancel", id: "modal-cancel", component: nil, class: .ghostBtn,
+                                  attributes: [.behavior(DismissStack())] + confirmFocusReturn(req))
+                        ArcButton("Delete", id: "modal-confirm", component: nil, class: .dangerBtn)
                     }
-                    .attributes([.role(.dialog)])
-                    .aria(.modal(.yes))
-                    .aria(.labelledby("modal-title"))
+                    .wire("modal")
                 }
-                // the ENTRY path is 3.1.0's `FocusInto`: the dialog is inserted
-                // by a patch, and the binder focuses its Cancel when live focus
-                // is vacant or outside this region. Unlike `autofocus` (once per
-                // document), it fires on the first AND every later open. It sits
-                // on the overlay root — a fresh element whose chain carries no
-                // other modifier, so the `modalHTML()` render-stack cliff the
-                // Cancel button's typed bag works around is untouched.
-                .attributes([.attribute(FocusInto(id: "modal-cancel").attribute())])
             }
         }
     }
@@ -1001,10 +998,10 @@ extension AppState {
     /// The roving owner is `#sess-list-body`, so the whole list is one tab stop.
     func groupHTML(key: String, title: String, sessions: [Session], todos: Bool = false,
                    openMenu: String? = nil, menuSerial: Int = 0) -> some WebUI.View {
-        ArcDisclosure(open: true,
-                      summaryClass: .sessGroupHead,
-                      summaryTabIndex: -1,
-                      summaryTitle: title) {
+        Details(open: true,
+                preserveOpen: true,
+                attributes: [.class(.sessGroup), .id("sess-grp-\(key)")],
+                summaryAttributes: [.class(.sessGroupHead), .tabindex(-1), .title(title)]) {
             Span(class: .sessCaret) { WebUIIcon(.chevronDown, size: .small) }
             Span(class: .sessGroupTitle) { Text(title) }
         } content: {
@@ -1017,9 +1014,6 @@ extension AppState {
                 }
             }
         }
-        .addClass(.sessGroup)
-        .id("sess-grp-\(key)")
-        .behavior(Disclosure())
         .data("grp", key)
     }
 
@@ -1263,9 +1257,10 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
             PanelBody {
                 for cat in cats {
                     let list = groups[cat] ?? []
-                    [ArcDisclosure(open: true,
-                                               summaryClass: .skillCatHead,
-                                               summaryTitle: "Toggle section") {
+                    [Details(open: true,
+                             preserveOpen: true,
+                             attributes: [.class(.skillGroup), .id("skcat-\(enc(cat))")],
+                             summaryAttributes: [.class(.skillCatHead), .title("Toggle section")]) {
                         Span(class: .skillCatCaret) { WebUIIcon(.chevronDown, size: .small) }
                         Span(class: "skill-cat-title") { Text(cat) }
                         Span(class: .skillCatCount) { Text("(\(list.count))") }
@@ -1277,9 +1272,6 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                         }
                         .data("component-id", "skill-list")
                     }
-                    .addClass(.skillGroup)
-                    .id("skcat-\(enc(cat))")
-                    .behavior(Disclosure())
                     .data("grp-skill", cat)]
                 }
                 if let emptyMessage {
@@ -2893,9 +2885,11 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     // The tooltip is the details' SIBLING rather than its body:
                     // a closed `<details>` renders no content, and the breakdown
                     // must still appear on hover.
-                    ArcDisclosure(summaryID: "ctx-chip-summary",
-                                  summaryTitle: "Context window usage — click for the breakdown",
-                                  summaryLabel: "Context window usage — click for the breakdown") {
+                    Details(preserveOpen: true,
+                            attributes: [.id("ctx-chip")],
+                            summaryAttributes: [.id("ctx-chip-summary"),
+                                                .title("Context window usage — click for the breakdown"),
+                                                .aria([.label("Context window usage — click for the breakdown")])]) {
                         Span(class: ClassName(.ctxIndicator, level)) {
                             Span(class: .ctxRing) {
                                 // the ring geometry lives in ArcRing: one typed view
@@ -2909,8 +2903,6 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     } content: {
                         EmptyView()
                     }
-                    .id("ctx-chip")
-                    .behavior(Disclosure())
                     // the summary registers the pane boundary in this render pass;
                     // the click opens or closes through the one shared body.
                     .control(id: "ctxpane", perform: contextPaneBoundary)
@@ -4333,12 +4325,10 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     Small("Off allows every tool. The rules below stay in the file, unconsulted, so turning it back on restores exactly this policy.")
                 }
                 Div(class: ClassName(.rowActions, .rowActionsInline)) {
-                    ArcSwitch(id: "tool-policy-enabled", on: policy.enabled, value: "tool-policy-enabled",
-                              ariaLabel: "Enforce the tool policy",
-                              control: ControlBinding(id: ComponentID("tool-policy-enabled"), event: .change, outcome: { event in
-                                  await self.setToolPolicyEnabled(event.checked == true)
-                                  return .refresh
-                              }))
+                    Switch(id: "tool-policy-enabled", isOn: policy.enabled, value: "tool-policy-enabled",
+                           ariaLabel: "Enforce the tool policy",
+                           labelClass: .switch, trackClass: .track, knobClass: .knob,
+                           onChange: { on in await self.setToolPolicyEnabled(on) })
                 }
             }
         }
@@ -4903,7 +4893,8 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     Small("No iteration cap: the turn keeps running until the agent finishes the prompt on its own.")
                 } control: {
                     Div {
-                        ArcSwitch(id: "al-max-turns-unlimited", on: maxUnlimited)
+                        Switch(id: "al-max-turns-unlimited", isOn: maxUnlimited,
+                               labelClass: .switch, trackClass: .track, knobClass: .knob)
                     }
                     .id("al-max-turns-unl-wrap")
                     .wire("al-max-turns-unlimited", on: .change)
@@ -4924,7 +4915,8 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     Small("No synthetic call cap for any tool in a turn.")
                 } control: {
                     Div {
-                        ArcSwitch(id: "al-tool-cap-unlimited", on: loopUnlimited)
+                        Switch(id: "al-tool-cap-unlimited", isOn: loopUnlimited,
+                               labelClass: .switch, trackClass: .track, knobClass: .knob)
                     }
                     .id("al-tool-cap-unl-wrap")
                     .wire("al-tool-cap-unlimited", on: .change)
@@ -4946,7 +4938,8 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     Small("No time cap: a turn runs until the agent finishes (the default).")
                 } control: {
                     Div {
-                        ArcSwitch(id: "al-turn-duration-unlimited", on: turnUnlimited)
+                        Switch(id: "al-turn-duration-unlimited", isOn: turnUnlimited,
+                               labelClass: .switch, trackClass: .track, knobClass: .knob)
                     }
                     .id("al-turn-duration-unl-wrap")
                     .wire("al-turn-duration-unlimited", on: .change)
@@ -4998,9 +4991,10 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                                 Text(sk.name)
                                 Small("Locked: skill_edit refuses this skill.")
                             } control: {
-                                ArcSwitch(id: "ap-skill-lock-\(sk.name)",
-                                          on: lockedNames.contains(sk.name),
-                                          value: "ap-skill-lock-\(sk.name)")
+                                Switch(id: "ap-skill-lock-\(sk.name)",
+                                       isOn: lockedNames.contains(sk.name),
+                                       value: "ap-skill-lock-\(sk.name)",
+                                       labelClass: .switch, trackClass: .track, knobClass: .knob)
                             }
                         }
                     }
@@ -5029,9 +5023,10 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                             Text(f.label)
                             Small("\(f.detail).")
                         } control: {
-                            ArcSwitch(id: "ap-profilefile-lock-\(f.key)",
-                                      on: powers.lockedProfileFiles.contains(f.key),
-                                      value: "ap-profilefile-lock-\(f.key)")
+                            Switch(id: "ap-profilefile-lock-\(f.key)",
+                                   isOn: powers.lockedProfileFiles.contains(f.key),
+                                   value: "ap-profilefile-lock-\(f.key)",
+                                   labelClass: .switch, trackClass: .track, knobClass: .knob)
                         }
                     }
                 }
@@ -5251,15 +5246,14 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                         Text("Fan out reference-model advice before the main call. Reference models come from the model routing table; without them this does nothing.")
                     }
                 } control: {
-                    ArcSwitch(id: "set-moa", on: arcConfig.moa.enabled,
-                              control: ControlBinding(id: ComponentID("set-moa"), event: .change, outcome: { event in
-                                  let on = event.checked == true
-                                  await self.setMoaEnabled(on)
-                                  _ = await self.hint(on
-                                      ? "Mixture of Agents enabled — reference models must be configured in the model routing table."
-                                      : "Mixture of Agents disabled.")
-                                  return .refresh
-                              }))
+                    Switch(id: "set-moa", isOn: arcConfig.moa.enabled,
+                           labelClass: .switch, trackClass: .track, knobClass: .knob,
+                           onChange: { on in
+                               await self.setMoaEnabled(on)
+                               _ = await self.hint(on
+                                   ? "Mixture of Agents enabled — reference models must be configured in the model routing table."
+                                   : "Mixture of Agents disabled.")
+                           })
                 }
             }
             .margin(.top, .three)
@@ -5536,11 +5530,9 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     Text("Show conversation outline")
                     Small("Adds a floating button to the chat view that lists your sent messages; clicking one jumps to it.")
                 } control: {
-                    ArcSwitch(id: "set-showoutline", on: settings.showConversationOutline,
-                              control: ControlBinding(id: ComponentID("set-showoutline"), event: .change, outcome: { event in
-                                  await self.setShowConversationOutline(event.checked == true)
-                                  return .refresh
-                              }))
+                    Switch(id: "set-showoutline", isOn: settings.showConversationOutline,
+                           labelClass: .switch, trackClass: .track, knobClass: .knob,
+                           onChange: { on in await self.setShowConversationOutline(on) })
                 }
                 SettingRow {
                     Text("Activity display")
@@ -5633,21 +5625,17 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                         Text(".")
                     }
                 } control: {
-                    ArcSwitch(id: "set-showtokens", on: settings.showTokenUsage,
-                              control: ControlBinding(id: ComponentID("set-showtokens"), event: .change, outcome: { event in
-                                  await self.setShowTokenUsage(event.checked == true)
-                                  return .refresh
-                              }))
+                    Switch(id: "set-showtokens", isOn: settings.showTokenUsage,
+                           labelClass: .switch, trackClass: .track, knobClass: .knob,
+                           onChange: { on in await self.setShowTokenUsage(on) })
                 }
                 SettingRow {
                     Text("Show token speed (TPS)")
                     Small("Displays tokens per second in assistant message headers while streaming and after a response completes. Off by default.")
                 } control: {
-                    ArcSwitch(id: "set-showtps", on: settings.showTps,
-                              control: ControlBinding(id: ComponentID("set-showtps"), event: .change, outcome: { event in
-                                  await self.setShowTps(event.checked == true)
-                                  return .refresh
-                              }))
+                    Switch(id: "set-showtps", isOn: settings.showTps,
+                           labelClass: .switch, trackClass: .track, knobClass: .knob,
+                           onChange: { on in await self.setShowTps(on) })
                 }
                 SettingRow {
                     Text("Pinned conversations limit")
@@ -6125,14 +6113,14 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                         Text("Turning approvals off entirely always takes precedence over this switch.")
                     }
                 } control: {
-                    ArcSwitch(id: "set-smart-approval", on: arcConfig.security.approvalMode == ApprovalMode.smart.rawValue,
-                              control: ControlBinding(id: ComponentID("set-smart-approval"), event: .change, outcome: { event in
-                                  // the switch is a view of `security.approvalMode`: on = smart, off =
-                                  // manual. `off` (YOLO) renders as off too; flipping it on is an
-                                  // explicit request for the smart gate.
-                                  await self.setApprovalMode(event.checked == true ? .smart : .manual)
-                                  return .refresh
-                              }))
+                    Switch(id: "set-smart-approval", isOn: arcConfig.security.approvalMode == ApprovalMode.smart.rawValue,
+                           labelClass: .switch, trackClass: .track, knobClass: .knob,
+                           onChange: { on in
+                               // the switch is a view of `security.approvalMode`: on = smart, off =
+                               // manual. `off` (YOLO) renders as off too; flipping it on is an
+                               // explicit request for the smart gate.
+                               await self.setApprovalMode(on ? .smart : .manual)
+                           })
                 }
                 SettingRow {
                     Text("Smart pick-a-path")
@@ -6142,11 +6130,9 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                         Text(" auxiliary model chooses the best offered answer instead of the agent's unguided judgement.")
                     }
                 } control: {
-                    ArcSwitch(id: "set-smart-pickapath", on: settings.smartPickAPath,
-                              control: ControlBinding(id: ComponentID("set-smart-pickapath"), event: .change, outcome: { event in
-                                  await self.setSmartPickAPath(event.checked == true)
-                                  return .refresh
-                              }))
+                    Switch(id: "set-smart-pickapath", isOn: settings.smartPickAPath,
+                           labelClass: .switch, trackClass: .track, knobClass: .knob,
+                           onChange: { on in await self.setSmartPickAPath(on) })
                 }
             }
         }

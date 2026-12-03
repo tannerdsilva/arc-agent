@@ -133,8 +133,15 @@ extension ArcWebUITestRoot {
             #expect(cancel?.contains("autofocus") == false,
                     "Cancel must NOT carry `autofocus`: it fires once per document, so the second open would leave focus on the opener (A12 row (f))")
             let overlay = Self.openTag(html, id: "modal-overlay")
-            #expect(overlay?.contains("data-focus-into=\"modal-cancel\"") == true,
-                    "the dialog's region root must declare `data-focus-into=\"modal-cancel\"` — 3.1.0's entry path, first and every later open")
+            // the ENTRY marker rides the CARD, not the overlay: no-webui 6.0.0's
+            // `Dialog` puts `data-focus-into` on the region being focused into,
+            // and the engine looks the named id up inside it. the overlay is the
+            // placement id only (M7's declared delta).
+            let card = Self.openTag(containing: "class=\"modal-card\"", in: html)
+            #expect(card?.contains("data-focus-into=\"modal-cancel\"") == true,
+                    "the dialog's card must declare `data-focus-into=\"modal-cancel\"` — the entry path, first and every later open")
+            #expect(overlay?.contains("data-focus-into") == false,
+                    "`data-focus-into` must NOT ride the overlay: the region the binder focuses into is the card, and an overlay-level marker would be the pre-Dialog shape coming back")
             #expect(cancel?.contains("tabindex=") == false,
                     "Cancel must NOT state a tabindex: it is a native `button`. no-webui 3.1.1's `FocusInto` leaves an intrinsically focusable target alone, so the dialog's only tab stop survives without arc's help — a `0` here is a redundant second statement (the 3.1.0 workaround this pin removed), and a `-1` would drop the dialog's only tab stop")
             #expect(cancel?.contains("data-dismiss") == true,

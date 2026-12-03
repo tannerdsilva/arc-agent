@@ -69,5 +69,24 @@ extension ArcWebUITestRoot {
 				"an off switch must not emit checked"
 			)
 		}
+
+		@Test("the headless Switch carries the same opt-out as ArcSwitch")
+		func primitiveSwitchIgnoresFragmentRestore() {
+			// M7 adopts `WebUI.Switch` at twelve sites; the primitive's own doc
+			// says `data-no-restore` is always emitted. pin it here, so a
+			// primitive that stopped opting out fails beside the ArcSwitch pin
+			// instead of silently restoring a stale checked.
+			let on = Switch(id: "p-alpha", isOn: true,
+			                labelClass: .switch, trackClass: .track, knobClass: .knob)
+				.markup.html
+			#expect(on.contains("data-no-restore"))
+			#expect(on.contains(" checked"))
+
+			let off = Switch(id: "p-beta", isOn: false,
+			                 labelClass: .switch, trackClass: .track, knobClass: .knob)
+				.markup.html
+			#expect(off.contains("data-no-restore"))
+			#expect(!off.contains(" checked"))
+		}
 	}
 }

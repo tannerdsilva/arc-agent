@@ -710,12 +710,12 @@ public static let css: String = """
       box-shadow: 0 1px 2px rgba(0,0,0,0.25);
     }
     .switch input:checked + .track { background: var(--accent); }
-    .switch input:checked + .track + .knob { transform: translateX(14px); }
+    .switch input:checked + .track .knob { transform: translateX(14px); }
     /* Compact switches inside skill rows */
     .skill-row .switch { width: 30px; height: 18px; flex: 0 0 30px; }
     .skill-row .switch .track { border-radius: 18px; }
     .skill-row .switch .knob { top: 2px; left: 2px; width: 14px; height: 14px; }
-    .skill-row .switch input:checked + .track + .knob { transform: translateX(12px); }
+    .skill-row .switch input:checked + .track .knob { transform: translateX(12px); }
 
     /* ─── Profile / tool / workspace rows ─────────────────────── */
     .list-row {

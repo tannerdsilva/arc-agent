@@ -7,7 +7,10 @@ import WebUI
 /// both cells are stored as the builder's own product (`ViewNode`), so the row
 /// renders them without a second wrapper and the erased array no-webui retired
 /// has no counterpart here.
-public struct SettingRow: WebUI.View {
+///
+/// An `ArenaBackedView` over `Element`: two typed elements with a class bag, so
+/// the row carries no `beginElement` and no hand-built attribute text (M7).
+public struct SettingRow: ArenaBackedView {
 	public let label: ViewNode
 	public let control: ViewNode
 
@@ -19,14 +22,12 @@ public struct SettingRow: WebUI.View {
 		self.control = control()
 	}
 
-	public func render(into buffer: inout HTMLBuffer) {
-		buffer.beginElement("div", "class=\"set-row\"")
-		buffer.endOpenTag()
-		buffer.beginElement("div", "class=\"set-label\"")
-		buffer.endOpenTag()
-		label.render(into: &buffer)
-		buffer.endElement()
-		control.render(into: &buffer)
-		buffer.endElement()
+	public var viewNode: ViewNode {
+		Element(.div, [.class(.setRow)]) {
+			Element(.div, [.class(.setLabel)]) {
+				label
+			}
+			control
+		}.viewNode
 	}
 }

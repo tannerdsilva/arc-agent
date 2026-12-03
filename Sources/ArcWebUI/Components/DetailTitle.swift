@@ -4,7 +4,11 @@ import WebUI
 /// leading icon, and the legacy markup put a single space between icon and
 /// text — reproduced here so a typed title is byte-identical to the string it
 /// replaced.
-public struct DetailTitle: WebUI.View {
+///
+/// An `ArenaBackedView` over `Element`: the class rides the typed attribute bag
+/// and the shared serializer, so the title carries no `beginElement` and no
+/// hand-built attribute text (M7).
+public struct DetailTitle: ArenaBackedView {
 	public let text: String
 	public let icon: IconName?
 	public let extraClass: ClassName
@@ -15,16 +19,20 @@ public struct DetailTitle: WebUI.View {
 		self.extraClass = extraClass
 	}
 
-	public func render(into buffer: inout HTMLBuffer) {
-		let cls = extraClass.value.isEmpty ? "detail-title" : "detail-title \(htmlEscape(extraClass.value))"
-		buffer.beginElement("h1", "class=\"\(cls)\"")
-		buffer.endOpenTag()
-		if let icon {
-			WebUIIcon(icon, size: .large).render(into: &buffer)
-			Text(" \(text)").render(into: &buffer)
-		} else {
-			Text(text).render(into: &buffer)
-		}
-		buffer.endElement()
+	public var viewNode: ViewNode {
+		Element(.h1, [.class(className)]) {
+			if let icon {
+				WebUIIcon(icon, size: .large)
+				Text(" \(text)")
+			} else {
+				Text(text)
+			}
+		}.viewNode
+	}
+
+	/// `detail-title` alone when the caller adds nothing, `detail-title <extra>`
+	/// when it does — the same two spellings the legacy builder emitted.
+	private var className: ClassName {
+		extraClass.value.isEmpty ? ClassName(.detailTitle) : ClassName(.detailTitle, extraClass)
 	}
 }

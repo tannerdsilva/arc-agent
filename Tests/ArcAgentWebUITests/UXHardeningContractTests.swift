@@ -1965,8 +1965,11 @@ extension ArcWebUITestRoot {
             let cancel = openTag(html, "modal-cancel")
             #expect(cancel?.contains("data-focus-return=\"s-menu-\(enc("sess-a"))\"") == true,
                     "a chat delete must return focus to the row's ⋮ button, not the menu entry it was armed from (UX-08)")
-            #expect(html.hasPrefix("<div id=\"modal-overlay\"") && html.contains("data-focus-into=\"modal-cancel\""),
-                    "the dialog's region root must carry `data-focus-into=\"modal-cancel\"` — 3.1.0's entry path (UX-08)")
+            let overlay = openTag(html, "modal-overlay")
+            #expect(overlay?.contains("class=\"modal-overlay\"") == true,
+                    "the dialog's overlay must exist with `.modal-overlay` — the engine's Escape and Tab trap key on it")
+            #expect(html.contains("data-focus-into=\"modal-cancel\""),
+                    "the dialog's card must carry `data-focus-into=\"modal-cancel\"` — the entry path (UX-08)")
         }
 
         // MARK: - UX-07 (2026-10-18 wave 2) collapse the rail on narrow widths

@@ -9,8 +9,10 @@ import WebUI
 /// make `for` optional and let a label drift away from its control.
 ///
 /// the element is built through `Element(.label, [.for(target)])`: `for` is the
-/// typed `.for` attribute, escaped once at the shared serializer.
-public struct FormLabel: WebUI.View {
+/// typed `.for` attribute, escaped once at the shared serializer. an
+/// `ArenaBackedView`, so the builder composes it without a `rawRender` bridge
+/// (M7).
+public struct FormLabel: ArenaBackedView {
 	public let target: String
 	public let content: ViewNode
 
@@ -19,7 +21,7 @@ public struct FormLabel: WebUI.View {
 		self.content = content()
 	}
 
-	public func render(into buffer: inout HTMLBuffer) {
-		Element(.label, [.for(target)]) { content }.render(into: &buffer)
+	public var viewNode: ViewNode {
+		Element(.label, [.for(target)]) { content }.viewNode
 	}
 }

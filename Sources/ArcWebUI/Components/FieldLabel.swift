@@ -5,8 +5,9 @@ import WebUI
 ///
 /// the element is built through `Element(.label, class:)`: the class rides the
 /// typed attribute bag and the shared serializer, not a hand-written attribute
-/// string.
-public struct FieldLabel: WebUI.View {
+/// string. an `ArenaBackedView`, so the builder composes it without a
+/// `rawRender` bridge (M7).
+public struct FieldLabel: ArenaBackedView {
 	public let cls: ClassName
 	public let content: ViewNode
 
@@ -15,7 +16,7 @@ public struct FieldLabel: WebUI.View {
 		self.content = content()
 	}
 
-	public func render(into buffer: inout HTMLBuffer) {
-		Element(.label, class: cls) { content }.render(into: &buffer)
+	public var viewNode: ViewNode {
+		Element(.label, class: cls) { content }.viewNode
 	}
 }

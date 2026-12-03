@@ -111,16 +111,31 @@ extension ArcWebUITestRoot {
 
 	    @Test("arc switch renders the switch shape")
 	    func arcSwitchShape() {
-	        let html = ArcSwitch(id: "sk-toggle-abc", on: true, value: "sk-toggle-abc").markup.html
+	        let html = ArcSwitch(id: "***", on: true, value: "***").markup.html
 	        #expect(html.hasPrefix("<label class=\"switch\">"))
 	        #expect(html.contains("<input type=\"checkbox\""))
-	        #expect(html.contains("id=\"sk-toggle-abc\""))
-	        #expect(html.contains("value=\"sk-toggle-abc\""))
+	        #expect(html.contains("id=\"***\""))
+	        #expect(html.contains("value=\"***\""))
 	        #expect(html.contains("data-no-restore"))
 	        #expect(html.contains(" checked"))
-	        #expect(html.contains("<span class=\"track\"></span>"))
-	        #expect(html.contains("<span class=\"knob\"></span>"))
+	        // M7's declared DOM delta: the knob nests INSIDE the track (the shape
+	        // `WebUI.Switch` emits), so the sheet's travel rule is
+	        // `.switch input:checked + .track .knob`.
+	        #expect(html.contains("<span class=\"track\"><span class=\"knob\"></span></span>"))
 	        #expect(html.contains("</label>"))
+	    }
+
+	    @Test("the surviving arc switch and the headless primitive emit the same shape")
+	    func arcSwitchMatchesThePrimitiveShape() {
+	        // `ArcSwitch` survives only for the seven sites that need a seam
+	        // `WebUI.Switch` does not carry (see its doc). It must still emit the
+	        // primitive's exact track/knob shape, or one sheet rule could not
+	        // cover both.
+	        let shape = #"<span class="track"><span class="knob"></span></span>"#
+	        #expect(ArcSwitch(id: "s-shape", on: false).markup.html.contains(shape))
+	        #expect(Switch(id: "s-shape", isOn: false,
+	                       labelClass: .switch, trackClass: .track, knobClass: .knob)
+	            .markup.html.contains(shape))
 	    }
 
 	    @Test("arc switch omits checked when off")

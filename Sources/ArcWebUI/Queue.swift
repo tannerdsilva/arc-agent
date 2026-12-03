@@ -674,8 +674,12 @@ extension AppState {
                     Input(id: "queue-loop-toggle", type: .checkbox, value: "1")
                         .wire("queue-loop-toggle", on: .change)
                         .flag(.checked, when: loopOn)
-                    Span(class: .track) {}
-                    Span(class: .knob) {}
+                    // the knob nests inside the track: the one switch shape the
+                    // sheet's `.switch input:checked + .track .knob` rule covers
+                    // (M7; `WebUI.Switch` / `ArcSwitch` / this hand-built row).
+                    Span(class: .track) {
+                        Span(class: .knob) {}
+                    }
                 }
                 Span(class: .queueLoopLabel) { Text("Loop sequential") }
             }
