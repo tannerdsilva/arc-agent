@@ -1,6 +1,6 @@
 // ux-gates.mjs — one-command UX gate suite for the arc web UI.
 //
-//   node Scripts/ux-gates.mjs [--only=contrast|interactions|upload|scroll|focus|drawer|draft|composer|theme|residue|motion|regression|round4|schemes]
+//   node Scripts/ux-gates.mjs [--only=contrast|interactions|upload|scroll|focus|drawer|draft|composer|theme|residue|motion|regression|round4|schemes|mermaid]
 //
 // Zero-dependency: native fetch + WebSocket via Scripts/ux-drive.mjs.
 // Assertions LIVE IN THE PAGE (Scripts/ux-contrast.js, ux-gates.js,
@@ -81,6 +81,7 @@ const RUN = {
   regression: !opts.only || opts.only.includes('regression'),
   round4: !opts.only || opts.only.includes('round4'),
   schemes: !opts.only || opts.only.includes('schemes'),
+  mermaid: !opts.only || opts.only.includes('mermaid'),
 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -868,6 +869,132 @@ async function focusLinkChat(sid, theme) {
   }
   await settle(250);
   return transcriptLinkCount();
+}
+
+
+// ---------------------------------------------------------------------------
+// mermaid probe (D3): a closed ```mermaid fence is rendered server-side to
+// inline SVG; a malformed fence and an unclosed (streaming) fence must paint
+// escaped code instead. Both themes are measured because every paint value in
+// the SVG is a theme custom property.
+
+function writeMermaidSession() {
+  const sid = randomUUID();
+  const now = Date.now();
+  const F = '```';
+  const valid = [
+    'Here is a closed mermaid fence:',
+    '',
+    F + 'mermaid',
+    'flowchart LR',
+    '  Start[Start] --> Check{Ready?}',
+    '  Check -->|yes| Ship[Ship it]',
+    '  Check -->|no| Wait[Wait]',
+    F,
+    '',
+    'And a malformed one:',
+    '',
+    F + 'mermaid',
+    'graph XY',
+    '  A --> B',
+    F,
+  ].join('\n');
+  // A streaming tail: the fence never closes, so the parser must keep it code.
+  const unclosed = [
+    'Streaming tail (no closing fence yet):',
+    '',
+    F + 'mermaid',
+    'flowchart TD',
+    '  A --> B',
+  ].join('\n');
+  const record = {
+    id: sid,
+    createdAt: arcDate(now - 120000),
+    updatedAt: arcDate(now),
+    model: '',
+    provider: '',
+    title: `UXGATE mermaid probe ${sid.slice(0, 8)}`,
+    messages: [
+      { role: 'user', content: 'UXGATE mermaid probe — render this diagram.', createdAt: arcDate(now - 90000) },
+      { role: 'assistant', content: valid, createdAt: arcDate(now - 60000) },
+      { role: 'assistant', content: unclosed, createdAt: arcDate(now - 30000) },
+    ],
+  };
+  writeFileSync(join(ARC_SESSIONS_DIR, `${sid}.json`), JSON.stringify(record, null, 2));
+  return sid;
+}
+
+async function mermaidSample() {
+  return ev(`(() => {
+    const figures = [...document.querySelectorAll('#chat-inner .mermaid-diagram')];
+    const svgs = [...document.querySelectorAll('#chat-inner .mermaid-diagram svg.mermaid-svg')];
+    const fallback = [...document.querySelectorAll('#chat-inner pre code.language-mermaid')];
+    const boxes = svgs.map((s) => { const r = s.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; });
+    const figBox = figures[0] ? (() => { const r = figures[0].getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; })() : null;
+    const text = svgs[0] ? svgs[0].querySelector('text.mm-label') : null;
+    return {
+      figures: figures.length,
+      svgs: svgs.length,
+      boxes,
+      figBox,
+      fallback: fallback.length,
+      fallbackText: fallback.map((c) => (c.textContent || '').trim().slice(0, 24)),
+      role: figures[0] ? figures[0].getAttribute('role') : null,
+      aria: figures[0] ? figures[0].getAttribute('aria-label') : null,
+      copyHasSource: (figures[0] ? (figures[0].getAttribute('data-copy') || '') : '').includes('flowchart LR'),
+      fill: text ? getComputedStyle(text).fill : null,
+    };
+  })()`);
+}
+
+async function openMermaidChat(sid) {
+  await driver.navigate(`${APP}?s=${encodeURIComponent(sid)}`);
+  await waitReady();
+  const landed = await waitTrue(
+    `document.querySelector('.sess-row.active')?.getAttribute('data-sid') === ${JSON.stringify(sid)}`, 9000);
+  await chatView();
+  return landed;
+}
+
+async function runMermaid() {
+  console.log('\n— gate: mermaid (server-side inline SVG, dark + light) —');
+  const sid = trackProbe(writeMermaidSession());
+  const samples = {};
+  for (const theme of ['dark', 'light']) {
+    await setTheme(theme);
+    const landed = await openMermaidChat(sid);
+    let sample = null;
+    const t0 = Date.now();
+    while (Date.now() - t0 < 9000) {
+      sample = await mermaidSample();
+      if (sample.figures > 0 && sample.svgs > 0) break;
+      await waitMs(150);
+    }
+    samples[theme] = sample || { missing: 'no sample' };
+    const boxOk = !!sample
+      && sample.svgs === 1 && sample.boxes.length === 1
+      && sample.boxes[0].w > 60 && sample.boxes[0].h > 40
+      && !!sample.figBox && sample.figBox.w > 80 && sample.figBox.h > 40
+      && sample.role === 'img' && sample.aria === 'Mermaid diagram'
+      && sample.copyHasSource;
+    record('mermaid', `inline svg paints (${theme})`, boxOk, { landed, ...sample });
+  }
+  const dark = samples.dark || {};
+  const light = samples.light || {};
+  const themed = !!dark.fill && !!light.fill && dark.fill !== light.fill;
+  record('mermaid', 'svg text repaints with the theme tokens', themed,
+    { dark: dark.fill || null, light: light.fill || null });
+
+  const last = samples.light || {};
+  const fallbackOk = last.figures === 1
+    && last.fallback === 2
+    && (last.fallbackText || []).some((t) => t.includes('graph XY'))
+    && (last.fallbackText || []).some((t) => t.includes('flowchart TD'));
+  record('mermaid', 'malformed and unclosed fences paint escaped code', fallbackOk, {
+    figures: last.figures ?? null,
+    fallback: last.fallback ?? null,
+    texts: last.fallbackText || null,
+  });
 }
 
 
@@ -4042,6 +4169,7 @@ const GROUPS = [
   ['regression', () => RUN.regression, runRegression],
   ['round4', () => RUN.round4, runRound4],
   ['schemes', () => RUN.schemes, runSchemes],
+  ['mermaid', () => RUN.mermaid, runMermaid],
 ];
 
 function writeReport() {

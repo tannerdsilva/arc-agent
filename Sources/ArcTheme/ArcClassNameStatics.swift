@@ -344,10 +344,20 @@ extension ClassName {
 	public static var menuSel: ClassName { ClassName(ArcClass.menuSel.token) }
 	public static var menuSwatch: ClassName { ClassName(ArcClass.menuSwatch.token) }
 	public static var menuWrap: ClassName { ClassName(ArcClass.menuWrap.token) }
+	public static var mermaidDiagram: ClassName { ClassName(ArcClass.mermaidDiagram.token) }
+	public static var mermaidSvg: ClassName { ClassName(ArcClass.mermaidSvg.token) }
 	public static var missing: ClassName { ClassName(ArcClass.missing.token) }
+	public static var mmEdgeLabel: ClassName { ClassName(ArcClass.mmEdgeLabel.token) }
+	public static var mmFrameTitle: ClassName { ClassName(ArcClass.mmFrameTitle.token) }
+	public static var mmLegend: ClassName { ClassName(ArcClass.mmLegend.token) }
+	public static var mmLegendValue: ClassName { ClassName(ArcClass.mmLegendValue.token) }
 	public static var mmLeft: ClassName { ClassName(ArcClass.mmLeft.token) }
+	public static var mmMember: ClassName { ClassName(ArcClass.mmMember.token) }
+	public static var mmNote: ClassName { ClassName(ArcClass.mmNote.token) }
 	public static var mmRight: ClassName { ClassName(ArcClass.mmRight.token) }
+	public static var mmSliceLabel: ClassName { ClassName(ArcClass.mmSliceLabel.token) }
 	public static var mmSpacer: ClassName { ClassName(ArcClass.mmSpacer.token) }
+	public static var mmTitle: ClassName { ClassName(ArcClass.mmTitle.token) }
 	public static var modalActions: ClassName { ClassName(ArcClass.modalActions.token) }
 	public static var modalCard: ClassName { ClassName(ArcClass.modalCard.token) }
 	public static var modalOverlay: ClassName { ClassName(ArcClass.modalOverlay.token) }
@@ -495,8 +505,8 @@ extension ClassName {
 	public static var sessConfirm: ClassName { ClassName(ArcClass.sessConfirm.token) }
 	public static var iconMiniDanger: ClassName { ClassName(ArcClass.iconMiniDanger.token) }
 	public static var kbPopAnchor: ClassName { ClassName(ArcClass.kbPopAnchor.token) }
-	public static var kbErrorBanner: ClassName { ClassName(ArcClass.kbErrorBanner.token) }
 	public static var kbPop: ClassName { ClassName(ArcClass.kbPop.token) }
+	public static var kbErrorBanner: ClassName { ClassName(ArcClass.kbErrorBanner.token) }
 	public static var kbTopbarActions: ClassName { ClassName(ArcClass.kbTopbarActions.token) }
 	public static var sessGroup: ClassName { ClassName(ArcClass.sessGroup.token) }
 	public static var sessGroupHead: ClassName { ClassName(ArcClass.sessGroupHead.token) }

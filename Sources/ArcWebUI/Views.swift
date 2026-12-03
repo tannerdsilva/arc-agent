@@ -51,6 +51,17 @@ extension AppState {
                     code = ""
                 }
                 let clean = code.trimmingCharacters(in: .newlines)
+                // A *closed* mermaid fence is rendered server-side to inline
+                // SVG (D3). The last split part has no closing fence, so an
+                // unclosed streaming fence stays a code block and the
+                // transcript never flickers between code and diagram.
+                let label = lang.split(separator: " ", maxSplits: 1,
+                                       omittingEmptySubsequences: true).first.map(String.init) ?? ""
+                if index < parts.count - 1, label.lowercased() == "mermaid",
+                   let figure = MermaidRenderer.renderFigure(clean) {
+                    out += figure
+                    continue
+                }
                 let langAttr = lang.isEmpty ? "" : " class=\"language-\(esc(lang))\""
                 out += "<div class=\"code-wrap\"><button type=\"button\" class=\"copy-code\" data-copy=\"\(esc(clean))\" title=\"Copy code\">Copy</button><pre><code\(langAttr)>\(esc(clean))</code></pre></div>"
             } else {

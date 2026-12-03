@@ -125,6 +125,10 @@ private struct MarkdownBlockParser {
                 i += 1
                 continue
             }
+            if let fence = Self.fenceStart(trimmed) {
+                out.append(parseFence(fence))
+                continue
+            }
             if let h = Self.heading(trimmed) {
                 out.append(h)
                 i += 1
@@ -152,6 +156,56 @@ private struct MarkdownBlockParser {
         return out
     }
 
+    // MARK: Fenced code
+
+    /// An opening fence: three or more backticks plus an optional language.
+    struct Fence {
+        var language: String
+        var ticks: Int
+    }
+
+    static func fenceStart(_ trimmed: String) -> Fence? {
+        var ticks = 0
+        for c in trimmed {
+            if c == "`" { ticks += 1 } else { break }
+        }
+        guard ticks >= 3 else { return nil }
+        let rest = String(trimmed.dropFirst(ticks)).trimmingCharacters(in: .whitespaces)
+        // The info string is a language plus optional attributes; only the
+        // first word names the fence.
+        let language = rest.split(separator: " ", maxSplits: 1,
+                                  omittingEmptySubsequences: true).first.map(String.init) ?? ""
+        return Fence(language: language, ticks: ticks)
+    }
+
+    static func isFenceClose(_ trimmed: String, ticks: Int) -> Bool {
+        var count = 0
+        for c in trimmed {
+            if c == "`" { count += 1 } else { return false }
+        }
+        return count >= ticks
+    }
+
+    /// A closed ```mermaid fence is rendered to inline SVG; every other case
+    /// (other language, unrenderable source, unclosed streaming fence) is the
+    /// escaped `<pre><code>` block — never blank space.
+    mutating func parseFence(_ fence: Fence) -> String {
+        let bodyStart = i + 1
+        var j = bodyStart
+        while j < lines.count,
+              !Self.isFenceClose(lines[j].trimmingCharacters(in: .whitespaces), ticks: fence.ticks) {
+            j += 1
+        }
+        let closed = j < lines.count
+        let body = lines[bodyStart..<min(j, lines.count)].joined(separator: "\n")
+        i = closed ? j + 1 : lines.count
+        if closed, fence.language.lowercased() == "mermaid",
+           let figure = MermaidRenderer.renderFigure(body) {
+            return figure
+        }
+        return MermaidRenderer.codeBlockHTML(body, language: fence.language)
+    }
+
     /// A paragraph consumes lines until a blank line or the start of another
     /// block. Single newlines are soft breaks (joined with a space); a line
     /// ending in two+ spaces or a backslash is a hard break (`<br>`).
@@ -160,6 +214,7 @@ private struct MarkdownBlockParser {
         while i < lines.count {
             let t = lines[i].trimmingCharacters(in: .whitespaces)
             if t.isEmpty { break }
+            if Self.fenceStart(t) != nil { break }
             if Self.heading(t) != nil { break }
             if Self.isHR(t) { break }
             if t.hasPrefix(">") { break }

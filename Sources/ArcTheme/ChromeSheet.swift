@@ -1778,6 +1778,36 @@ public static let css: String = """
     .md pre { background: var(--code-bg); border-radius: 8px; padding: 10px 12px; overflow-x: auto; font-size: 0.86em; }
     .md code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; font-size: 0.88em; }
     .md pre code { background: none; padding: 0; }
+
+    /* ─── Mermaid diagrams (D3) ─────────────────────────────────
+       Server-rendered inline SVG inside the transcript. Every paint value in
+       the SVG is already a CSS custom property; these rules own the frame, the
+       type and the copy affordance, so all 27 scheme×mode blocks repaint with
+       the page and no literal colour lives in Swift or here. */
+    .mermaid-diagram {
+      margin: 12px 0;
+      padding: 12px 14px;
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      background: var(--surface);
+      overflow-x: auto;
+      cursor: copy;
+    }
+    .mermaid-diagram:hover { border-color: var(--accent); }
+    .mermaid-diagram .mermaid-svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+    .mermaid-diagram text {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.9em;
+      fill: var(--text);
+    }
+    .mermaid-diagram .mm-title { fill: var(--muted); font-size: 1em; font-weight: 600; }
+    .mermaid-diagram .mm-edge-label { fill: var(--muted); font-size: 0.8em; }
+    .mermaid-diagram .mm-member { fill: var(--muted); font-size: 0.84em; }
+    .mermaid-diagram .mm-legend { fill: var(--text); font-size: 0.88em; }
+    .mermaid-diagram .mm-legend-value { fill: var(--muted); font-size: 0.88em; }
+    .mermaid-diagram .mm-frame-title { fill: var(--text); font-size: 0.8em; font-weight: 600; }
+    .mermaid-diagram .mm-note { fill: var(--text); font-size: 0.84em; }
+    .mermaid-diagram .mm-slice-label { fill: var(--bg); font-size: 0.84em; }
     .md a { color: var(--link); }
     .md blockquote { border-left: 3px solid var(--border-strong); margin: 0.6em 0; padding: 2px 12px; color: var(--muted); }
     .md blockquote blockquote { margin: 0.4em 0; }
