@@ -39,11 +39,11 @@ extension ArcWebUITestRoot {
             #expect(html.contains("data-copy-label"),
                     "the copy button must mark its label for the overlay's 'Copied' swap")
 
-            let forkID = "fork-\(enc("sess-a")).3"
-            #expect(html.contains("id=\"\(forkID)\""),
+            let forkID = "message-action~fork~sess-a~3"
+            #expect(html.contains("data-action=\"\(forkID)\""),
                     "the fork control must carry its session and cut point: \(html)")
             #expect(html.contains("data-component-id=\"msg-actions\""),
-                    "one boundary must enclose the row so the engine reports the button id")
+                    "one container must enclose the row so it decodes the control's action")
             #expect(html.contains("Fork here"))
             #expect(html.contains("Copy</span>"))
         }
@@ -83,9 +83,9 @@ extension ArcWebUITestRoot {
             let html = await app.messageHTML(message, rawIdx: 4, sessionID: "sess-a").markup.html
 
             #expect(html.contains(#"data-copy="the answer""#))
-            #expect(html.contains("id=\"regen-\(enc("sess-a")).4\""),
+            #expect(html.contains("data-action=\"message-action~regenerate~sess-a~4\""),
                     "regenerate must name the reply it re-asks: \(html)")
-            #expect(html.contains("id=\"fork-\(enc("sess-a")).4\""),
+            #expect(html.contains("data-action=\"message-action~fork~sess-a~4\""),
                     "fork must cut at this reply")
             #expect(html.contains("Regenerate</span>"))
             #expect(html.contains("Fork here"))
@@ -122,35 +122,43 @@ extension ArcWebUITestRoot {
             #expect(!html.contains("fork-"))
         }
 
-        @Test("the fork wire id round-trips session and index")
-        func forkTargetRoundTrip() throws {
+        @Test("the fork action identity round-trips session and index")
+        func forkActionRoundTrip() throws {
             let session = "sess/with.dots-and_underscores"
-            let id = "fork-\(enc(session)).7"
-            let target = try #require(MessageAction.forkTarget(in: id))
-            #expect(target.sessionID == session)
-            #expect(target.messageIndex == 7)
+            let action = MessageActionRoute.fork(sessionID: session, messageIndex: 7)
+            let key = try #require(ActionKey(wireID: action.key.wireID))
+            let decoded = try #require(MessageActionRoute(key: key, event: EventData(
+                component: ComponentID("probe"), event: .click)))
+            #expect(decoded == .fork(sessionID: session, messageIndex: 7))
         }
 
-        @Test("a malformed or foreign wire id decodes to nothing")
-        func forkTargetRejectsMalformedIDs() {
-            #expect(MessageAction.forkTarget(in: "sm-copy-c2Vzcy1h") == nil)
-            #expect(MessageAction.forkTarget(in: "fork-not-base64!.3") == nil)
-            #expect(MessageAction.forkTarget(in: "fork-\(enc("sess-a")).-1") == nil)
-            #expect(MessageAction.forkTarget(in: "fork-\(enc("sess-a"))") == nil)
-            #expect(MessageAction.forkTarget(in: "fork-\(enc("sess-a")).x") == nil)
+        @Test("a malformed or foreign identity decodes to nothing")
+        func forkActionRejectsMalformedIdentities() {
+            func decode(_ wire: String) -> MessageActionRoute? {
+                guard let key = ActionKey(wireID: wire) else { return nil }
+                return MessageActionRoute(key: key, event: EventData(
+                    component: ComponentID("probe"), event: .click))
+            }
+            #expect(decode("sm-copy-c2Vzcy1h") == nil)
+            #expect(decode("fork-not-base64!.3") == nil)
+            #expect(decode("message-action~fork~\(enc("sess-a"))~-1") == nil)
+            #expect(decode("message-action~fork~\(enc("sess-a"))") == nil)
+            #expect(decode("message-action~fork~\(enc("sess-a"))~x") == nil)
         }
 
-        @Test("the regenerate wire id round-trips session and index")
-        func regenerateTargetRoundTrip() throws {
+        @Test("the regenerate action identity round-trips session and index")
+        func regenerateActionRoundTrip() throws {
             let session = "sess/with.dots-and_underscores"
-            let id = "regen-\(enc(session)).9"
-            let target = try #require(MessageAction.regenerateTarget(in: id))
-            #expect(target.sessionID == session)
-            #expect(target.messageIndex == 9)
-            #expect(MessageAction.regenerateTarget(in: "fork-\(enc(session)).9") == nil,
-                    "the two server actions must not answer each other's ids")
-            #expect(MessageAction.regenerateTarget(in: "regen-btn") == nil,
-                    "the header's regen id carries no session/index")
+            let action = MessageActionRoute.regenerate(sessionID: session, messageIndex: 9)
+            let key = try #require(ActionKey(wireID: action.key.wireID))
+            let decoded = try #require(MessageActionRoute(key: key, event: EventData(
+                component: ComponentID("probe"), event: .click)))
+            #expect(decoded == .regenerate(sessionID: session, messageIndex: 9))
+            #expect(MessageActionRoute(key: ActionKey("message-action", [
+                ActionPart("fork"), ActionPart(session), ActionPart("9"),
+            ]), event: EventData(component: ComponentID("probe"), event: .click))
+                == .fork(sessionID: session, messageIndex: 9),
+                "the verb decides the case, not the family")
         }
     }
 
@@ -366,12 +374,18 @@ extension ArcWebUITestRoot {
             let controller = Controller(app: app, push: { _ in })
             await controller.wireAll(router)
 
-            // exactly the id the user message renders, addressed to exactly the
-            // component the footer's boundary declares.
+            // exactly the frame the user message's footer renders: the row's
+            // container is registered by the render pass, and the clicked
+            // control's action identity rides `actionKey`.
+            _ = await RenderContext.$current.withValue(
+                RenderContext(router: router, session: .default)
+            ) {
+                await app.messageActionsHTML([.fork(sessionID: source.id, messageIndex: 2)]).markup.html
+            }
             let outcome = await router.dispatch(EventData(
                 component: ComponentID("msg-actions"),
                 event: "click",
-                data: ["targetId": .string("fork-\(enc(source.id)).2")]
+                data: ["actionKey": .string("message-action~fork~\(source.id)~2")]
             ))
             #expect(outcome.fragments.isEmpty, "the handler pushes structure through the door")
 

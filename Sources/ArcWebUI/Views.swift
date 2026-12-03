@@ -364,13 +364,21 @@ extension AppState {
                             ArcButton("Cancel", id: "rename-cancel", component: nil, class: .ghostBtn,
                                       attributes: [.behavior(DismissStack()),
                                                    .behavior(FocusReturn(id: "s-menu-\(enc(rid))"))])
-                            ArcButton("Rename", id: "rename-save", component: nil, class: .primaryBtn, type: .submit)
+                                .action(ChatMenuAction.renameCancel)
+                            ArcButton("Rename", id: "rename-save", class: .primaryBtn, type: .submit)
                         }
                     }
-                    .data("component-id", "chat-menu")
+                    .on(.submit, outcome: { event in
+                        guard let controller = await self.controller else { return .fragments([]) }
+                        return await controller.handleChatMenuSubmit(event)
+                    })
                     .attribute("role", "dialog")
                     .aria(.modal(.yes))
                     .aria(.labelledby("rename-title"))
+                }
+                .onAction(ChatMenuAction.self, id: "rename-dialog") { action, _ in
+                    guard let controller = await self.controller else { return .fragments([]) }
+                    return await controller.handleChatMenu(action)
                 }
             }
         }
@@ -801,8 +809,10 @@ extension AppState {
             // utility by design.
             .behavior(Roving())
             .data("scroll-key", "sessions")
-            .data("component-id", "sess-list")
-            .data("event", "click")
+            .onAction(ChatRowAction.self, id: "sess-list") { action, _ in
+                guard let controller = await self.controller else { return .fragments([]) }
+                return await controller.handleChatRow(action)
+            }
         }
     }
 
@@ -1024,9 +1034,10 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
             // Minimal variant for the Todos page: chat title only — no meta,
             // no ⋮ menu, no category dot, no pin badge.
             let row = Div(class: ClassName(rowClass)) {
-                ArcButton(id: "s-open-\(encID)", component: nil, class: .sessOpen, tabIndex: -1) {
+                ArcButton(component: nil, class: .sessOpen, tabIndex: -1) {
                     SessTitle { Text(title) }
                 }
+                .action(ChatRowAction.open(s.id))
             }
             .attribute("tabindex", "\(rowTab)")
             .attribute("role", "group")
@@ -1060,7 +1071,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
             let menuOpen = openMenu == s.id
             let showCategories = menuOpen && rowMenuShowsCategories
             let row = Div(class: ClassName(rowClass)) {
-                ArcButton(id: "s-open-\(encID)", component: nil, class: .sessOpen, tabIndex: -1) {
+                ArcButton(component: nil, class: .sessOpen, tabIndex: -1) {
                     SessTitle {
                         if booked {
                             Span(class: .pinBadge) { WebUIIcon(.bookmark, size: .small) }
@@ -1076,6 +1087,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                         liveStatusPill(s.id)
                     }
                 }
+                .action(ChatRowAction.open(s.id))
                 RowActions {
                     // the boundary is the WRAPPER, not the menu: the ⋮ button and
                     // the menu's rows must reach the same handler (the button is
@@ -1098,30 +1110,43 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                             }
                         }
                         .title("Chat actions")
+                        .action(ChatMenuAction.menu(s.id))
                         Div(class: .chatMenu) {
                             Div(class: "chat-menu-items") {
-                                ArcButton("Copy conversation link", id: "sm-copy-\(encID)", class: "",
+                                ArcButton("Copy conversation link", class: "",
                                           attributes: [.behavior(Clipboard(text: shareURL(s.id)))])
                                     .data("sid", s.id)
-                                ArcButton("Rename conversation", id: "sm-rename-\(encID)", class: "")
+                                    .action(ChatMenuAction.copy(s.id))
+                                ArcButton("Rename conversation", class: "")
                                     .data("sid", s.id)
-                                ArcButton(pinLabel, id: "sm-pin-\(encID)", class: "")
+                                    .action(ChatMenuAction.rename(s.id))
+                                ArcButton(pinLabel, class: "")
                                     .data("sid", s.id)
+                                    .action(ChatMenuAction.pin(s.id))
+                                // the archive entry keeps a DOM id: the
+                                // full-mobile sheet hides it by
+                                // `button[id^="sm-arc-"]`, which is a style
+                                // contract, not a routing one (M6 retires the
+                                // selector).
                                 ArcButton(arcLabel, id: "sm-arc-\(encID)", class: "")
                                     .data("sid", s.id)
+                                    .action(ChatMenuAction.archive(s.id))
                                 // Category picker inside the "⋮" menu: a hover flyout
                                 // submenu to the right of "Set category" (arc parity),
-                                // keeping category option button ids so the existing
-                                // chat-menu wire handles them unchanged.
-                                ArcButton(id: "sm-catmenu-\(encID)", component: nil, class: ClassName(.menuItemHead, .catmenuHead)) {
+                                // keeping category options in the same action family
+                                // so the container's one registration answers them.
+                                ArcButton(component: nil, class: ClassName(.menuItemHead, .catmenuHead)) {
                                     Span { Text("Move to Category") }
                                     Span(class: .menuArrow) { WebUIIcon(.chevronRight, size: .small) }
                                 }
-                                ArcButton("Duplicate conversation", id: "sm-dup-\(encID)", class: "")
+                                .action(ChatMenuAction.categories(s.id))
+                                ArcButton("Duplicate conversation", class: "")
                                     .data("sid", s.id)
+                                    .action(ChatMenuAction.duplicate(s.id))
                                 ArcButton("Delete conversation", id: "sm-del-\(encID)", class: .danger,
                                           attributes: [.behavior(FocusReturn(id: "modal-overlay"))])
                                     .data("sid", s.id)
+                                    .action(ChatMenuAction.delete(s.id))
                             }
                             .flag(.hidden, when: showCategories)
                             // "Move to Category" swaps this menu's items for a
@@ -1132,19 +1157,21 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                             // the menu, and a nested panel would be hidden with it.
                             Div(class: .chatMenuPanel) {
                                 Div(class: .catPanelHead) {
-                                    ArcButton(id: "sm-catback-\(encID)", component: nil, class: .catPanelBack) {
+                                    ArcButton(component: nil, class: .catPanelBack) {
                                         WebUIIcon(.chevronLeft, size: .small)
                                     }
                                     .title("Back")
+                                    .action(ChatMenuAction.categoryBack(s.id))
                                     Span(class: .catPanelTitle) { Text("Move to Category") }
                                 }
                                 Div(class: .catPanelList) {
-                                    ArcButton(id: "sm-uncat-\(encID)", component: nil, class: ClassName(catID == nil ? "menu-sel" : "")) {
+                                    ArcButton(component: nil, class: ClassName(catID == nil ? "menu-sel" : "")) {
                                         Text("No Project")
                                         if catID == nil { WebUIIcon(.check, size: .small) }
                                     }
+                                    .action(ChatMenuAction.uncategorize(s.id))
                                     for c in settings.chatCategories {
-                                        [ArcButton(id: "sm-cat-\(enc(c.id)).\(encID)", component: nil, class: ClassName(c.id == catID ? "menu-sel" : "")) {
+                                        [ArcButton(component: nil, class: ClassName(c.id == catID ? "menu-sel" : "")) {
                                             CatDot {}
                                                 .attribute("style", "background:\(c.color)")
                                             Span {
@@ -1152,7 +1179,8 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                                                 if c.id == catID { WebUIIcon(.check, size: .small) }
                                             }
                                         }
-                                        .data("sid", s.id)]
+                                        .data("sid", s.id)
+                                        .action(ChatMenuAction.categorize(categoryID: c.id, sessionID: s.id))]
                                     }
                                 }
                             }
@@ -1162,7 +1190,10 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                         .id("menu-\(encID)")
                         .dismissibleOpen(menuOpen ? menuSerial : nil)
                     }
-                    .wire("chat-menu")
+                    .onAction(ChatMenuAction.self, id: "chat-menu") { action, _ in
+                        guard let controller = await self.controller else { return .fragments([]) }
+                        return await controller.handleChatMenu(action)
+                    }
                 }
             }
             .attribute("tabindex", "\(rowTab)")
@@ -1280,12 +1311,16 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     for p in profiles {
                         let encName = enc(p.name)
                         [Div(class: ClassName("list-row\(p.name == selectedProfile ? " active" : "")")) {
-                            ArcButton(id: "pr-open-\(encName)", class: ClassName(.sessOpen, .sessOpenFlush), type: .button) {
+                            ArcButton(class: ClassName(.sessOpen, .sessOpenFlush), type: .button) {
                                 LrName { Text(p.title.isEmpty ? p.name : p.title) }
                                 LrSub { Text(p.model ?? "") }
                             }
+                            .action(ProfileAction.open(p.name))
                         }
-                        .data("component-id", "profile-list")]
+                        .onAction(ProfileAction.self, id: "profile-list") { action, _ in
+                            guard let controller = await self.controller else { return .fragments([]) }
+                            return await controller.handleProfileAction(action)
+                        }]
                     }
                 }
             }
@@ -3772,23 +3807,29 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                                 }
                             }
                             RowActions {
-                                ArcButton(id: "pr-edit-\(encName)", class: .iconMini, type: .button) {
+                                ArcButton(class: .iconMini, type: .button) {
                                     WebUIIcon(.edit, size: .medium)
                                 }
                                 .title("Edit profile")
-                                ArcButton(id: "pr-sel-\(encName)", class: .iconMini, type: .button) {
+                                .action(ProfileAction.edit(p.name))
+                                ArcButton(class: .iconMini, type: .button) {
                                     WebUIIcon(.check, size: .medium)
                                 }
                                 .title("Select profile for this chat")
+                                .action(ProfileAction.select(p.name))
                                 if !isDefault {
                                     ArcButton(id: "pr-del-\(encName)", class: ClassName(.iconMini, .danger), type: .button,
                                               attributes: [.behavior(FocusReturn(id: "modal-overlay"))]) {
                                         WebUIIcon(.trash, size: .medium)
                                     }
                                     .title("Delete profile")
+                                    .action(ProfileAction.delete(p.name))
                                 }
                             }
-                            .wire("profile-list")
+                            .onAction(ProfileAction.self, id: "profile-list") { action, _ in
+                                guard let controller = await self.controller else { return .fragments([]) }
+                                return await controller.handleProfileAction(action)
+                            }
                         }
                         profileCardHTML(p)
                         Heading("Tool sets", level: .h3, class: .detailH3)
@@ -6217,10 +6258,11 @@ extension AppState {
                 for doc in kanbanAgentBoards {
                     let selected = kanbanAgentDoc?.id == doc.id
                     [Div(class: selected ? ClassName(.listRow, .sel) : ClassName(.listRow)) {
-                        ArcButton(id: "kba-selboard-\(enc(doc.id))", component: nil, class: .kbPcol) {
+                        ArcButton(component: nil, class: .kbPcol) {
                             LrName { Text(doc.name) }
                             LrSub { Text("\(doc.roots.count) root\(doc.roots.count == 1 ? "" : "s")") }
                         }
+                        .action(KanbanAgentAction.selectBoard(doc.id))
                     }]
                 }
                 if kanbanAgentBoards.isEmpty {

@@ -36,6 +36,19 @@ extension ArcWebUITestRoot {
 			return String(html[r])
 		}
 
+		/// the first open tag whose attribute text contains `needle`. used where
+		/// the control's routing identity is its `data-action`, not an element id.
+		static func openTag(containing needle: String, in html: String) -> String? {
+		    guard let all = try? NSRegularExpression(pattern: "<[a-z]+[^>]*>") else { return nil }
+		    let range = NSRange(html.startIndex..., in: html)
+		    for match in all.matches(in: html, range: range) {
+				guard let r = Range(match.range, in: html) else { continue }
+				let tag = String(html[r])
+				if tag.contains(needle) { return tag }
+		    }
+		    return nil
+		}
+
 		private static func fixture() -> AppState {
 			var fixture = AppState.RenderFixture()
 			let longTitle = "A conversation whose stored title runs past the row clamp"
@@ -56,7 +69,7 @@ extension ArcWebUITestRoot {
 			let encID = enc("sess-a")
 
 			let panel = await app.chatPanel().markup.html
-			let opener = Self.openTag(panel, id: "sm-rename-\(encID)")
+			let opener = Self.openTag(containing: "data-action=\"chat-menu~rename~sess-a\"", in: panel)
 			#expect(opener != nil, "the row menu lost its Rename entry — the dialog would have no opener")
 			#expect(opener?.contains("data-sid=\"sess-a\"") == true,
 			        "the Rename entry must still carry the session it renames")
@@ -75,8 +88,8 @@ extension ArcWebUITestRoot {
 			        "a modal dialog must be announced as one")
 			#expect(form?.contains("aria-labelledby=\"rename-title\"") == true,
 			        "the dialog must be named by its title")
-			#expect(form?.contains("data-component-id=\"chat-menu\"") == true,
-			        "the form must route to the `chat-menu` wire — `handleChatMenu`'s submit branch reads `rename-id`/`rename-name` there")
+			#expect(form?.contains("data-component-id=\"rename-form\"") == true,
+			        "the form registers its own submit — `handleChatMenuSubmit` reads `rename-id`/`rename-name` there")
 
 			let field = Self.openTag(html, id: "rename-name")
 			#expect(field?.contains("name=\"rename-name\"") == true, "the field must post as `rename-name`")

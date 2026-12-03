@@ -28,6 +28,21 @@ extension ArcWebUITestRoot {
 			return String(html[r])
 		}
 
+		/// the first open tag whose attribute text contains `needle`. the copy
+		/// control is identified by the value it carries (`data-copy`), which is
+		/// the half of the contract arc owns; its element id is not the routing
+		/// identity any more.
+		static func openTag(containing needle: String, in html: String) -> String? {
+			guard let all = try? NSRegularExpression(pattern: "<[a-z]+[^>]*>") else { return nil }
+			let range = NSRange(html.startIndex..., in: html)
+			for match in all.matches(in: html, range: range) {
+				guard let r = Range(match.range, in: html) else { continue }
+				let tag = String(html[r])
+				if tag.contains(needle) { return tag }
+			}
+			return nil
+		}
+
 		private static func fixture(origin: String) -> AppState {
 			var fixture = AppState.RenderFixture()
 			fixture.activeSessionID = "sess-a"
@@ -45,7 +60,7 @@ extension ArcWebUITestRoot {
 			let encID = enc("sess-a")
 
 			let absolute = await Self.fixture(origin: "http://127.0.0.1:8890").chatPanel().markup.html
-			let entry = Self.openTag(absolute, id: "sm-copy-\(encID)")
+			let entry = Self.openTag(containing: "data-copy=\"http://127.0.0.1:8890/?s=\(encID)\"", in: absolute)
 			#expect(entry != nil, "the row menu lost its copy entry")
 			#expect(entry?.contains("data-copy=\"http://127.0.0.1:8890/?s=\(encID)\"") == true,
 			        "the copy entry must carry the WHOLE share url: the engine copies the attribute's text verbatim, so a bare `?s=` puts an unpasteable fragment on the clipboard")
@@ -53,7 +68,7 @@ extension ArcWebUITestRoot {
 			// a render with no origin (a fixture, or a host that never set one)
 			// degrades to the relative form rather than inventing a host.
 			let relative = await Self.fixture(origin: "").chatPanel().markup.html
-			#expect(Self.openTag(relative, id: "sm-copy-\(encID)")?.contains("data-copy=\"?s=\(encID)\"") == true,
+			#expect(Self.openTag(containing: "data-copy=\"?s=\(encID)\"", in: relative) != nil,
 			        "with no public origin the value must stay relative — never a guessed host")
 		}
 

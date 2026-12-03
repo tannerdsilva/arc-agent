@@ -34,10 +34,10 @@ extension ArcWebUITestRoot {
         func railRegistersAtRenderTime() async {
             let router = EventRouter()
             let html = await Self.renderRail(router: router)
-            let expected = await Self.app.railTabIDs().count + 1  // + the toast container (Task 2.2, group 1)
+            let expected = await Self.app.railTabIDs().count + 2  // + the toast container (Task 2.2, group 1) + the session list's action container
 
             #expect(router.handlerCount(in: .default) == expected,
-                    "the render pass must register every rail tab, got \(router.handlerCount(in: .default)) for \(expected) tabs")
+                    "the render pass must register every rail tab, the toast container and the session list, got \(router.handlerCount(in: .default)) for \(expected)")
             #expect(html.contains("data-component-id=\"nav-chat\""),
                     "the rail button must carry the id its handler registered")
             #expect(html.contains("data-event=\"click\""),

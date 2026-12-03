@@ -56,6 +56,19 @@ extension ArcWebUITestRoot {
             return String(html[r])
         }
 
+        /// the first open tag whose attribute text contains `needle`. used where
+        /// the control's routing identity is its `data-action`, not an element id.
+        static func openTag(containing needle: String, in html: String) -> String? {
+            guard let all = try? NSRegularExpression(pattern: "<[a-z]+[^>]*>") else { return nil }
+            let range = NSRange(html.startIndex..., in: html)
+            for match in all.matches(in: html, range: range) {
+                guard let r = Range(match.range, in: html) else { continue }
+                let tag = String(html[r])
+                if tag.contains(needle) { return tag }
+            }
+            return nil
+        }
+
         @Test("the served engine returns focus by id and traps Tab in .modal-overlay")
         func engineCarriesFocusReturnAndTheTrap() {
             let js = Self.engine
@@ -157,7 +170,9 @@ extension ArcWebUITestRoot {
             chatFixture.activeSessionID = "sess-a"
             let chatApp = AppState(renderFixture: chatFixture)
             let panel = await chatApp.chatPanel().markup.html
-            _ = row("the chat list's row menu", panel, "sm-del-\(enc("sess-a"))")
+            let deleteEntry = Self.openTag(containing: "data-action=\"chat-menu~delete~sess-a\"", in: panel)
+            #expect(deleteEntry?.contains("data-focus-return=\"modal-overlay\"") == true,
+                    "the chat list's row menu: the Delete entry must carry `data-focus-return=\"modal-overlay\"`")
             _ = row("the chat list's empty-draft cleanup", panel, "chat-clear-empty")
 
             var wsFixture = AppState.RenderFixture()

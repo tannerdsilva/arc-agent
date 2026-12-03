@@ -1171,11 +1171,28 @@ actor AppState {
     /// Controller (it owns `push`); nil in tests that don't render.
     var onBackgroundChange: (@Sendable () async -> Void)?
 
+    /// The dispatcher this state renders for.
+    ///
+    /// A render pass runs on `AppState`, but a panel action container's body is
+    /// a `Controller` handler — the controller owns `push` and the `changed()`
+    /// refresh door. The reference is installed once from `wireAll` (an actor
+    /// property cannot be written from the Controller's nonisolated init) and is
+    /// weak so the Controller's strong hold on `app` stays a single edge.
+    /// `nil` in markup-only tests, where a container still renders its routing
+    /// pair but answers no action.
+    weak var controller: Controller?
+
     /// Installed once by the Controller: the door off-path completions push
     /// through (the Controller owns `push`; an actor property can't be set
     /// from its nonisolated init).
     func installChangeDoor(_ door: @escaping @Sendable () async -> Void) {
         onBackgroundChange = door
+    }
+
+    /// Install the dispatcher this state renders action containers for. Called
+    /// once from `Controller.wireAll`; see ``controller``.
+    func installController(_ controller: Controller) {
+        self.controller = controller
     }
     /// Set by ``runScheduledJob``: whether the most recent scheduled run
     /// ended in failure (drives `lastStatus` on the run record).

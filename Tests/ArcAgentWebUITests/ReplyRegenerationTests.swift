@@ -195,10 +195,15 @@ extension ArcWebUITestRoot {
             let controller = Controller(app: app, push: { _ in })
             await controller.wireAll(router)
 
+            _ = await RenderContext.$current.withValue(
+                RenderContext(router: router, session: .default)
+            ) {
+                await app.messageActionsHTML([.regenerate(sessionID: sid, messageIndex: 1)]).markup.html
+            }
             let outcome = await router.dispatch(EventData(
                 component: ComponentID("msg-actions"),
                 event: "click",
-                data: ["targetId": .string("regen-\(enc(sid)).1")]
+                data: ["actionKey": .string("message-action~regenerate~\(sid)~1")]
             ))
             #expect(outcome.fragments.isEmpty, "the turn streams through the door, not the reply")
 
@@ -248,10 +253,15 @@ extension ArcWebUITestRoot {
             let controller = Controller(app: app, push: { _ in })
             await controller.wireAll(router)
 
+            _ = await RenderContext.$current.withValue(
+                RenderContext(router: router, session: .default)
+            ) {
+                await app.messageActionsHTML([.regenerate(sessionID: sid, messageIndex: 1)]).markup.html
+            }
             let outcome = await router.dispatch(EventData(
                 component: ComponentID("msg-actions"),
                 event: "click",
-                data: ["targetId": .string("regen-\(enc(sid)).1")]
+                data: ["actionKey": .string("message-action~regenerate~\(sid)~1")]
             ))
             #expect(outcome.fragments.isEmpty)
 

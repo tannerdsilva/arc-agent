@@ -390,11 +390,16 @@ extension AppState {
         let tasksCls = todosTab == .tasks ? " todo-tab-active" : ""
         let queueCls = todosTab == .queue ? " todo-tab-active" : ""
         return Div(class: .todoTabs) {
-            ArcButton("Tasks", id: "queue-tab-tasks", component: nil, class: ClassName("todo-tab\(tasksCls)"))
-            ArcButton("Run queue", id: "queue-tab-queue", component: nil, class: ClassName("todo-tab\(queueCls)"))
+            ArcButton("Tasks", component: nil, class: ClassName("todo-tab\(tasksCls)"))
+                .action(QueueAction.tab("tasks"))
+            ArcButton("Run queue", component: nil, class: ClassName("todo-tab\(queueCls)"))
+                .action(QueueAction.tab("queue"))
             Span(class: .todoTabsCount) { Text("\(settings.queuePlan.count) queued") }
         }
-        .wire("queue")
+        .onAction(QueueAction.self, id: "queue") { action, _ in
+            guard let controller = await self.controller else { return .fragments([]) }
+            return await controller.handleQueue(action)
+        }
     }
 
     /// Row of a queue entry. `linkPop` renders the inline "feed output"
@@ -419,15 +424,17 @@ extension AppState {
                         queueFeedSummary(e)
                     }
                 }
-                ArcButton(id: "queue-inputs-\(e.id)", component: nil, class: ClassName(.iconMini, .queueLinkBtn)) {
+                ArcButton(component: nil, class: ClassName(.iconMini, .queueLinkBtn)) {
                     WebUIIcon(.link, size: .small)
                 }
                 .title("Feed earlier task output into this task")
+                .action(QueueAction.inputs(e.id))
                 Span(class: ClassName("queue-status\(statusCls)")) { Text(statusText) }
-                ArcButton(id: "queue-del-\(e.id)", component: nil, class: ClassName(.iconMini, .danger)) {
+                ArcButton(component: nil, class: ClassName(.iconMini, .danger)) {
                     WebUIIcon(.x, size: .small)
                 }
                 .title("Remove from queue")
+                .action(QueueAction.remove(e.id))
             }
             .attribute("draggable", "true")
             .data("qid", e.id)
@@ -503,8 +510,10 @@ extension AppState {
                 Div(class: .queueLinkNote) { Text("Loop is on: later tasks feed back on the next pass.") }
             }
             Div(class: .queueLinkActions) {
-                ArcButton("Apply", id: "queue-link-apply", component: nil, class: .primaryBtn)
-                ArcButton("Clear", id: "queue-link-clear", component: nil, class: .ghostBtn)
+                ArcButton("Apply", component: nil, class: .primaryBtn)
+                    .action(QueueAction.linkApply)
+                ArcButton("Clear", component: nil, class: .ghostBtn)
+                    .action(QueueAction.linkClear)
             }
         }
     }
@@ -518,9 +527,10 @@ extension AppState {
                 Div(class: .queuePicker) {
                     Div(class: .queuePickerHead) {
                         Span { Text("Add todos from your chats") }
-                        ArcButton(id: "queue-picker-close", component: nil, class: .iconMini) {
+                        ArcButton(component: nil, class: .iconMini) {
                             WebUIIcon(.x, size: .small)
                         }
+                        .action(QueueAction.pickerClose)
                     }
                     if sections.isEmpty {
                         Div(class: .queuePickEmpty) { Text("No open todos in any chat.") }
@@ -528,7 +538,8 @@ extension AppState {
                         sections
                     }
                     Div(class: .queuePickerFoot) {
-                        ArcButton("Add \(count) selected", id: "queue-picker-add", component: nil, class: .primaryBtn)
+                        ArcButton("Add \(count) selected", component: nil, class: .primaryBtn)
+                            .action(QueueAction.pickerAdd)
                     }
                 }
             }
@@ -583,8 +594,9 @@ extension AppState {
                     Div(class: .queueCtrl) {
                         if running {
                             queueRunningStatus()
-                            ArcButton("Stop", id: "queue-stop", component: nil, class: .queueStopBtn)
+                            ArcButton("Stop", component: nil, class: .queueStopBtn)
                                 .title("Stop the queue run; prompts already running in chats keep going")
+                                .action(QueueAction.stop)
                         } else {
                             queueRunControls()
                             queueLoopRow(loopOn: loopOn)
@@ -608,7 +620,10 @@ extension AppState {
             .wire("queue-order", on: .change)
             .data("no-restore", "")
         }
-        .wire("queue")
+        .onAction(QueueAction.self, id: "queue") { action, _ in
+            guard let controller = await self.controller else { return .fragments([]) }
+            return await controller.handleQueue(action)
+        }
     }
 
     /// the "Running… · pass n/m" pill plus the stop button's sibling slot.
@@ -626,20 +641,23 @@ extension AppState {
     /// the three buttons that start a run or open the picker, idle state only.
     private func queueRunControls() -> some WebUI.View {
         Div(class: .queueCtrlBtns) {
-            ArcButton(id: "queue-run-sync", component: nil, class: .queueRunBtn) {
+            ArcButton(component: nil, class: .queueRunBtn) {
                 QueueRunIco { WebUIIcon(.play, size: .small) }
                 Text("Run sequential")
             }
             .title("Run tasks in the shown order; linked tasks receive earlier output as context")
-            ArcButton(id: "queue-run-async", component: nil, class: .queueRunBtn) {
+            .action(QueueAction.runSequential)
+            ArcButton(component: nil, class: .queueRunBtn) {
                 QueueRunIco { WebUIIcon(.fastForward, size: .small) }
                 Text("Run parallel")
             }
             .title("Run each chat at the same time; same-chat tasks are combined")
-            ArcButton(id: "queue-picker-toggle", component: nil, class: .queueAddBtn) {
+            .action(QueueAction.runParallel)
+            ArcButton(component: nil, class: .queueAddBtn) {
                 WebUIIcon(.plus, size: .small)
                 Text(" Add tasks")
             }
+            .action(QueueAction.pickerToggle)
         }
     }
 
@@ -688,7 +706,9 @@ extension AppState {
 extension Controller {
 
     func wireGroup_queue(_ router: EventRouter) {
-        wire(router, id: "queue", events: [.click, .submit]) { event in await self.handleQueue(event) }
+        // the panel's click actions register at render time in `queuePanelHTML`
+        // and `todosTabsHTML` (`.onAction`); the change-borne controls below
+        // keep their own wires.
         wire(router, id: "queue-order", events: [.change]) { event in await self.handleQueueOrder(event) }
         wire(router, id: "queue-loop-toggle", events: [.change]) { event in await self.handleQueueLoopToggle(event) }
         wire(router, id: "queue-loop-count", events: [.change]) { event in await self.handleQueueLoopCount(event) }
@@ -696,21 +716,16 @@ extension Controller {
         wire(router, id: "qlink", events: [.change]) { event in await self.handleQueueLink(event) }
     }
 
-    func handleQueue(_ event: EventData) async -> HandlerOutcome {
-        guard let tid = event.string("targetId") else { return .fragments([]) }
-
-        if tid == "queue-tab-tasks" || tid == "queue-tab-queue" {
-            await self.app.setTodosTab(tid == "queue-tab-tasks" ? .tasks : .queue)
-            return await self.changed()
-        }
-        if tid == "queue-stop" {
+    func handleQueue(_ action: QueueAction) async -> HandlerOutcome {
+        switch action {
+        case .tab(let tab):
+            await self.app.setTodosTab(tab == "tasks" ? .tasks : .queue)
+        case .stop:
             await self.app.requestQueueCancel()
-            return await self.changed()
-        }
-        if tid == "queue-run-sync" || tid == "queue-run-async" {
+        case .runSequential, .runParallel:
             guard await self.app.queueRunActive == false else { return .fragments([]) }
             let pusher = self.push
-            let sequential = tid == "queue-run-sync"
+            let sequential = action == .runSequential
             let app = self.app
             Task {
                 if sequential {
@@ -719,42 +734,25 @@ extension Controller {
                     await app.runQueueParallel(pusher: pusher)
                 }
             }
-            return await self.changed()
-        }
-        if tid == "queue-picker-toggle" {
+        case .pickerToggle:
             await self.app.queueSetPickerOpen(!(await self.app.queuePickerOpen))
-            return await self.changed()
-        }
-        if tid == "queue-picker-close" {
+        case .pickerClose:
             await self.app.queueSetPickerOpen(false)
-            return await self.changed()
-        }
-        if tid == "queue-picker-add" {
+        case .pickerAdd:
             await self.app.addQueueCandidates()
-            return await self.changed()
-        }
-        if tid == "queue-link-apply" {
+        case .linkApply:
             let entryID = await self.app.queueLinksOpen ?? ""
             await self.app.setQueueInputs(entryID, await self.app.queueLinkSel)
             await self.app.queueClearLinkState()
-            return await self.changed()
-        }
-        if tid == "queue-link-clear" {
+        case .linkClear:
             let entryID = await self.app.queueLinksOpen ?? ""
             await self.app.clearQueueInputs(entryID)
             await self.app.queueClearLinkState()
-            return await self.changed()
-        }
-        if tid.hasPrefix("queue-inputs-") {
-            let id = String(tid.dropFirst("queue-inputs-".count))
+        case .inputs(let id):
             let current: String? = await self.app.queueLinksOpen
             await self.app.queueOpenLinks(current == id ? nil : id)
-            return await self.changed()
-        }
-        if tid.hasPrefix("queue-del-") {
-            let id = String(tid.dropFirst("queue-del-".count))
+        case .remove(let id):
             await self.app.removeQueueEntry(id)
-            return await self.changed()
         }
         return await self.changed()
     }

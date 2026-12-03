@@ -68,7 +68,7 @@ extension ArcWebUITestRoot {
             let router = EventRouter()
             let controller = Controller(app: Self.app, push: Self.push)
             controller.wireGroup_chat(router)
-            #expect(router.hostHandlerCount == 44, "chat group registration drifted")
+            #expect(router.hostHandlerCount == 43, "chat group registration drifted: the session list registers at render time")
         }
 
         // settings register at render time across `settingsMain`'s sections,
@@ -96,7 +96,7 @@ extension ArcWebUITestRoot {
             let router = EventRouter()
             let controller = Controller(app: Self.app, push: Self.push)
             controller.wireGroup_profiles(router)
-            #expect(router.hostHandlerCount == 11, "profiles group registration drifted")
+            #expect(router.hostHandlerCount == 10, "profiles group registration drifted: the profile list registers at render time")
         }
 
         @Test("every mcp handler is registered after wireGroup_mcp")
@@ -112,7 +112,7 @@ extension ArcWebUITestRoot {
             let router = EventRouter()
             let controller = Controller(app: Self.app, push: Self.push)
             controller.wireGroup_chatmenu(router)
-            #expect(router.hostHandlerCount == 6, "chatmenu group registration drifted")
+            #expect(router.hostHandlerCount == 5, "chatmenu group registration drifted: the row menu registers at render time")
         }
 
         @Test("every workspaces handler is registered after wireGroup_workspaces")
@@ -128,7 +128,7 @@ extension ArcWebUITestRoot {
             let router = EventRouter()
             let controller = Controller(app: Self.app, push: Self.push)
             controller.wireGroup_queue(router)
-            #expect(router.hostHandlerCount == 6, "queue group registration drifted")
+            #expect(router.hostHandlerCount == 5, "queue group registration drifted: the panel registers at render time")
         }
 
         // tools register at render time in `toolsPanel`, so there is no boot
@@ -157,7 +157,22 @@ extension ArcWebUITestRoot {
             let router = EventRouter()
             let controller = Controller(app: Self.app, push: Self.push)
             controller.wireGroup_todos(router)
-            #expect(router.hostHandlerCount == 1, "todos group registration drifted")
+            #expect(router.hostHandlerCount == 0,
+                    "the todos panel registers at render time (action container + form submit), not at boot")
+        }
+
+        @Test("the todos panel registers its container and submit in the render pass")
+        func todosRegisterAtRenderTime() async throws {
+            let router = EventRouter()
+            let html = await RenderContext.$current.withValue(
+                RenderContext(router: router, session: .default)
+            ) {
+                await Self.app.todosTasksHTML().markup.html
+            }
+            #expect(router.handlerCount(in: .default) == 2,
+                    "one action container for the row verbs and one submit for the add form")
+            #expect(html.contains("data-component-id=\"todos\""), "the card is the action container")
+            #expect(html.contains("data-component-id=\"todo-add-form\""), "the form owns its submit")
         }
 
         @Test("every cron handler is registered after wireGroup_cron")
@@ -177,24 +192,30 @@ extension ArcWebUITestRoot {
             #expect(router.hostHandlerCount == 1, "regen group registration drifted")
         }
 
-        @Test("every message_actions handler is registered after wireGroup_message_actions")
-        func messageActionsGroupHasExactCount() async throws {
+        @Test("the message footer registers its container in the render pass")
+        func messageFooterRegistersAtRenderTime() async throws {
             let router = EventRouter()
-            let controller = Controller(app: Self.app, push: Self.push)
-            controller.wireGroup_message_actions(router)
-            #expect(router.hostHandlerCount == 1, "message_actions group registration drifted")
+            let html = await RenderContext.$current.withValue(
+                RenderContext(router: router, session: .default)
+            ) {
+                await Self.app.messageActionsHTML([.fork(sessionID: "sess-a", messageIndex: 1)]).markup.html
+            }
+            #expect(router.handlerCount(in: .default) == 1,
+                    "one container registration serves every typed control in the row")
+            #expect(html.contains("data-component-id=\"msg-actions\""))
+            #expect(html.contains("data-action=\"message-action~fork~sess-a~1\""))
         }
 
-        @Test("wireAll registers exactly 163 handlers (kanban cards wires included)")
-        func wireAllRegistersExactly163() async throws {
+        @Test("wireAll registers exactly 157 handlers (kanban cards wires included)")
+        func wireAllRegistersExactly157() async throws {
             let router = EventRouter()
             let controller = Controller(app: Self.app, push: Self.push)
             await controller.wireAll(router)
 
             let count = router.hostHandlerCount
             #expect(
-                count == 163,
-                "wireAll must register exactly 163 handlers after the cards-tab wire: the remote render-time toast/panel handlers no longer boot-wire, while the 8 kanban-agent wires (new-board form + two close buttons) remain, got \(count)")
+                count == 157,
+                "wireAll must register exactly 157 handlers: the message footer, the todos panel, the session list, the queue panel, the profile list and the row menu register at render time now (six fewer boot wires), while the kanban-agent popover forms and close buttons remain, got \(count)")
         }
 
         /// A non-listed id has no handler: the router answers empty fragments.

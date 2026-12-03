@@ -63,7 +63,10 @@ extension AppState {
                         }
                     }
                     .attribute("style", "padding:0")
-                    .data("component-id", "kanban")
+                    .onAction(KanbanAgentAction.self, id: "kanban") { action, _ in
+                        guard let controller = await self.controller else { return .fragments([]) }
+                        return await controller.handleKbaClick(action)
+                    }
                 }
             } else {
                 MainView {
@@ -75,7 +78,10 @@ extension AppState {
                         }
                     }
                     .attribute("style", "padding:0")
-                    .data("component-id", "kanban")
+                    .onAction(KanbanAgentAction.self, id: "kanban") { action, _ in
+                        guard let controller = await self.controller else { return .fragments([]) }
+                        return await controller.handleKbaClick(action)
+                    }
                 }
             }
         }
@@ -109,10 +115,14 @@ extension AppState {
                             .attribute("style", "width:8px;height:8px;border-radius:4px;background:\(health.0);display:inline-block")
                     }
                     .title(health.1)
-                    ArcButton("+ Column", id: "kba-addcol", component: nil, class: .ghostBtn)
-                    ArcButton("+ Row", id: "kba-addrow", component: nil, class: .ghostBtn)
-                    ArcButton("+ Root", id: "kba-addroot", component: nil, class: .ghostBtn)
-                    ArcButton(id: "kba-settings", component: nil, class: .ghostBtn) { Text("Settings") }
+                    ArcButton("+ Column", component: nil, class: .ghostBtn)
+                        .action(KanbanAgentAction.addColumn)
+                    ArcButton("+ Row", component: nil, class: .ghostBtn)
+                        .action(KanbanAgentAction.addRow)
+                    ArcButton("+ Root", component: nil, class: .ghostBtn)
+                        .action(KanbanAgentAction.addRoot)
+                    ArcButton(component: nil, class: .ghostBtn) { Text("Settings") }
+                        .action(KanbanAgentAction.settings)
                 },
             ]
             popovers
@@ -156,7 +166,10 @@ extension AppState {
                 }
             }
             .attribute("style", "padding:0")
-            .data("component-id", "kanban")
+            .onAction(KanbanAgentAction.self, id: "kanban") { action, _ in
+                guard let controller = await self.controller else { return .fragments([]) }
+                return await controller.handleKbaClick(action)
+            }
         }
     }
 
@@ -165,10 +178,11 @@ extension AppState {
             Div(class: .kbLaneHead) {
                 Span(class: .kbLaneName) { Text(lane.name) }
                 RowActions {
-                    ArcButton(id: "kba-dellane-\(enc(lane.id))", component: nil, class: .iconMiniDanger) {
+                    ArcButton(component: nil, class: .iconMiniDanger) {
                         WebUIIcon(.x, size: .small)
                     }
                     .title("Delete row")
+                    .action(KanbanAgentAction.deleteLane(lane.id))
                 }
             }
             Div(class: .kbLaneCols) {
@@ -186,17 +200,19 @@ extension AppState {
             .filter { $0.columnID == col.id && $0.laneID == lane.id }
         return Div(class: .kbCol) {
             Div(class: .kbColHead) {
-                ArcButton(id: "kba-colpop-\(cid)", component: nil, class: .kbPcol) {
+                ArcButton(component: nil, class: .kbPcol) {
                     LrName { Text(col.name) }
                     LrSub { Text("\(doc.edges.filter { $0.fromColumnID == col.id }.count) out · \(col.kind.rawValue)") }
                 }
+                .action(KanbanAgentAction.columnPopover(col.id))
                 Span(class: .kbColCount) { Text("\(cards.count)") }
             }
             for card in cards {
                 [kbCardChip(card)]
             }
             if !doc.roots.isEmpty {
-                ArcButton(id: "kba-addcard-\(cid)-\(lid)", component: nil, class: .ghostBtn) { Text("+ Card") }
+                ArcButton(component: nil, class: .ghostBtn) { Text("+ Card") }
+                    .action(KanbanAgentAction.addCard(columnID: col.id, laneID: lane.id))
             }
         }
     }
@@ -205,10 +221,11 @@ extension AppState {
         let cid = enc(card.id)
         let readiness = kbReadiness(card)
         let running = card.readiness == .running
-        return ArcButton(id: "kba-card-\(cid)", component: nil, class: running ? ClassName(.kbCard, .taskRunning) : .kbCard) {
+        return ArcButton(component: nil, class: running ? ClassName(.kbCard, .taskRunning) : .kbCard) {
             LrName { Text(card.goal) }
             LrSub { Text("\(readiness) · gen \(card.generation)") }
         }
+        .action(KanbanAgentAction.card(card.id))
         .attribute("style", "text-align:left")
     }
 
@@ -367,7 +384,8 @@ extension AppState {
             }
             .data("component-id", "kba-edge-form-\(cid)")
             RowActions {
-                ArcButton(id: "kba-delcol-\(cid)", component: nil, class: .dangerBtn) { Text("Delete column") }
+                ArcButton(component: nil, class: .dangerBtn) { Text("Delete column") }
+                    .action(KanbanAgentAction.deleteColumn(cid))
             }
         }
     }
@@ -375,10 +393,11 @@ extension AppState {
     func kbEdgeRow(_ edge: KanbanAgent.Edge) -> some WebUI.View {
         RowActions {
             LrSub { Text("\(edge.id): →\(edge.toColumnID) [\(edge.decision.rawValue)\(edge.outcomeLabel.map { " \($0)" } ?? "")]") }
-            ArcButton(id: "kba-deledge-\(enc(edge.id))", component: nil, class: .iconMiniDanger) {
+            ArcButton(component: nil, class: .iconMiniDanger) {
                 WebUIIcon(.x, size: .small)
             }
             .title("Delete edge")
+            .action(KanbanAgentAction.deleteEdge(edge.id))
         }
     }
 
@@ -436,7 +455,8 @@ extension AppState {
                     [RowActions { LrSub { Text("needed: \(provision)") } }]
                 }
                 RowActions {
-                    ArcButton(id: "kba-resume-\(rid)", component: nil, class: .primaryBtn) { Text("Resume") }
+                    ArcButton(component: nil, class: .primaryBtn) { Text("Resume") }
+                        .action(KanbanAgentAction.resumeRoot(root.id))
                 }
             }
             if root.state == .green, let chain = root.evidence {
@@ -447,10 +467,11 @@ extension AppState {
                 }
             }
             RowActions {
-                ArcButton(id: "kba-delroot-\(rid)", component: nil, class: .iconMiniDanger) {
+                ArcButton(component: nil, class: .iconMiniDanger) {
                     WebUIIcon(.x, size: .small)
                 }
                 .title("Delete root")
+                .action(KanbanAgentAction.deleteRoot(root.id))
             }
         }
     }

@@ -1435,9 +1435,9 @@ final class Controller: Sendable {
         let app = self.app
         let push = self.push
         await app.installChangeDoor { await push(app.structuralChange()) }
+        await app.installController(self)
         wireChat(router)
         wireChatMenu(router)
-        wireMessageActions(router)
         wireSkills(router)
         wireProfiles(router)
         wireWorkspaces(router)
@@ -1499,7 +1499,8 @@ extension Controller {
     func wireGroup_chat(_ router: EventRouter) {
         wire(router, id: "chat-new", events: [.click]) { event in await self.handleChatNew(event) }
         wire(router, id: "blank-chat-new", events: [.click]) { event in await self.handleBlankChatNew(event) }
-        wire(router, id: "sess-list", events: [.click]) { event in await self.handleSessList(event) }
+        // the session rows register at render time in the list's `sess-list`
+        // container (`.onAction`), so there is no `sess-list` boot wire.
         wire(router, id: "cat-menu-close", events: [.click]) { event in await self.handleCatMenuClose(event) }
         wire(router, id: "chat-del", events: [.click]) { event in await self.handleChatDel(event) }
         wireFragments(router, id: "composer-input", events: [.input]) { event in await self.handleComposerInput(event) }
@@ -1551,11 +1552,6 @@ extension Controller {
     func handleBlankChatNew(_ event: EventData) async -> HandlerOutcome {
         await self.newChat()
         return await self.changed()
-    }
-
-    func handleSessList(_ event: EventData) async -> HandlerOutcome {
-        guard let tid = event.string("targetId") else { return .fragments([]) }
-        return await self.sessionListAction(tid)
     }
 
     func handleCatMenuClose(_ event: EventData) async -> HandlerOutcome {
@@ -2030,7 +2026,8 @@ extension Controller {
         wireFragments(router, id: "profile-title-input", events: [.input]) { event in await self.handleProfileTitleInput(event) }
         wireFragments(router, id: "profile-desc-input", events: [.input]) { event in await self.handleProfileDescInput(event) }
         wire(router, id: "profile-cancel", events: [.click]) { event in await self.handleProfileCancel(event) }
-        wire(router, id: "profile-list", events: [.click]) { event in await self.handleProfileList(event) }
+        // the profile rows register at render time in the `profile-list`
+        // container (`.onAction`), so there is no `profile-list` boot wire.
         wire(router, id: "profile-skills", events: [.change]) { event in await self.handleProfileSkills(event) }
     }
 
@@ -2091,9 +2088,29 @@ extension Controller {
         return await self.changed()
     }
 
-    func handleProfileList(_ event: EventData) async -> HandlerOutcome {
-        guard let tid = event.string("targetId") else { return .fragments([]) }
-        return await self.profileListAction(tid)
+    /// a decoded profile action.
+    func handleProfileAction(_ action: ProfileAction) async -> HandlerOutcome {
+        switch action {
+        case .open(let name):
+            await self.app.selectProfile(name)
+        case .edit(let name):
+            await self.app.setEditingProfile(name)
+        case .select(let name):
+            guard await self.app.activeSessionID != nil else {
+                _ = await app.hint("Open a chat first, then select the profile for it.", kind: "error")
+                return await self.changed()
+            }
+            await self.app.setChatProfile(name)
+            await self.app.selectProfile(name)
+            _ = await app.hint("Profile '\(name)' selected for this chat.")
+        case .delete(let name):
+            if name == "default" {
+                _ = await app.hint("The default profile cannot be deleted.", kind: "error")
+                return await self.changed()
+            }
+            await self.app.requestProfileDelete(name)
+        }
+        return await self.changed()
     }
 
     func handleProfileSkills(_ event: EventData) async -> HandlerOutcome {
@@ -2112,7 +2129,9 @@ extension Controller {
 extension Controller {
 
     func wireGroup_chatmenu(_ router: EventRouter) {
-        wire(router, id: "chat-menu", events: [.click, .submit]) { event in await self.handleChatMenu(event) }
+        // the row menu and the rename dialog register at render time
+        // (`chat-menu` / `rename-dialog` containers, the dialog form's submit);
+        // the rest of this panel keeps its boot wires.
         wire(router, id: "modal", events: [.click]) { event in await self.handleModal(event) }
         wire(router, id: "chat-showarch", events: [.click]) { event in await self.handleChatShowArch(event) }
         wire(router, id: "chat-clear-empty", events: [.click]) { event in await self.handleChatClearEmpty(event) }
@@ -2120,76 +2139,67 @@ extension Controller {
         wire(router, id: "outline-close", events: [.click]) { event in await self.handleOutlineClose(event) }
     }
 
-    func handleChatMenu(_ event: EventData) async -> HandlerOutcome {
-        if event.event == "submit" {
-            guard let sid = event.string("rename-id"), let name = event.string("rename-name") else { return .fragments([]) }
-            await self.app.renameSession(sid, to: name)
-            await self.app.cancelRenameDialog()
-            return await self.changed()
-        }
-        let tid = event.string("targetId") ?? ""
+    /// the rename dialog's submit (`rename-id` / `rename-name`).
+    func handleChatMenuSubmit(_ event: EventData) async -> HandlerOutcome {
+        guard let sid = event.string("rename-id"), let name = event.string("rename-name") else { return .fragments([]) }
+        await self.app.renameSession(sid, to: name)
+        await self.app.cancelRenameDialog()
+        return await self.changed()
+    }
+
+    /// the row menu's decoded verbs.
+    func handleChatMenu(_ action: ChatMenuAction) async -> HandlerOutcome {
         // the ⋮ opens this row's menu (server-rendered open state, one-render
         // latch); closing is the engine's dismiss stack or a row action.
-        if tid.hasPrefix("s-menu-") {
-            guard let id = dec(String(tid.dropFirst("s-menu-".count))) else { return .fragments([]) }
+        switch action {
+        case .menu(let id):
             await self.app.openRowMenu(id)
             return await self.changed()
-        }
         // "Move to Category" and its back chevron swap the OPEN menu's panel;
         // both re-arm the menu so the render that shows the panel keeps it open.
-        if tid.hasPrefix("sm-catmenu-") {
-            guard let id = dec(String(tid.dropFirst("sm-catmenu-".count))) else { return .fragments([]) }
+        case .categories(let id):
             await self.app.showRowMenuCategories(id)
             return await self.changed()
-        }
-        if tid.hasPrefix("sm-catback-") {
-            guard let id = dec(String(tid.dropFirst("sm-catback-".count))) else { return .fragments([]) }
+        case .categoryBack(let id):
             await self.app.hideRowMenuCategories(id)
             return await self.changed()
-        }
-        if tid.hasPrefix("sm-rename-") {
+        case .rename(let id):
             // the rename dialog is SERVER state (A16a): arming it renders one
             // `.modal-overlay` card whose form posts `rename-id`/`rename-name`
             // straight back here. the menu closes on the same click, so its
             // "Rename" entry is gone by the time the card is on screen.
-            guard let id = dec(String(tid.dropFirst("sm-rename-".count))) else { return .fragments([]) }
             await self.app.closeRowMenu()
             await self.app.openRenameDialog(id)
             return await self.changed()
-        }
-        if tid == "rename-cancel" {
+        case .renameCancel:
             // Cancel is also the layer's `[data-dismiss]` control, so Escape
             // lands here too: one path for both.
             await self.app.cancelRenameDialog()
             return await self.changed()
-        }
-        // every other row is an ACTION: the menu closes as it runs, exactly as
-        // the deleted client-side pass did.
-        await self.app.closeRowMenu()
-        if tid.hasPrefix("sm-copy-") {
+        case .copy:
             // the clipboard write is the ENGINE's: the entry carries
             // `data-copy="<absolute share url>"` (A16b/F5), so the click copies
-            // locally and this round trip only closes the menu (done above).
+            // locally and this round trip only closes the menu.
+            await self.app.closeRowMenu()
             return await self.changed()
-        }
-        if tid.hasPrefix("sm-pin-"), let id = dec(String(tid.dropFirst("sm-pin-".count))) {
+        case .pin(let id):
+            await self.app.closeRowMenu()
             await self.app.toggleBookmark(id)
-        } else if tid.hasPrefix("sm-arc-"), let id = dec(String(tid.dropFirst("sm-arc-".count))) {
+        case .archive(let id):
+            await self.app.closeRowMenu()
             await self.app.toggleArchive(id)
-        } else if tid.hasPrefix("sm-dup-"), let id = dec(String(tid.dropFirst("sm-dup-".count))) {
+        case .duplicate(let id):
+            await self.app.closeRowMenu()
             await self.app.duplicateSession(id)
-        } else if tid.hasPrefix("sm-del-"), let id = dec(String(tid.dropFirst("sm-del-".count))) {
+        case .delete(let id):
+            await self.app.closeRowMenu()
             await self.app.requestDeleteSession(id)
-        } else if tid.hasPrefix("sm-uncat-"), let id = dec(String(tid.dropFirst("sm-uncat-".count))) {
+        case .uncategorize(let id):
+            await self.app.closeRowMenu()
             await self.app.setChatCategory(id, to: nil)
-        } else if tid.hasPrefix("sm-cat-") {
-            let rest = String(tid.dropFirst("sm-cat-".count))
-            let parts = rest.split(separator: ".", maxSplits: 1).map(String.init)
-            guard parts.count == 2,
-                  let catID = dec(parts[0]), let sid = dec(parts[1]) else { return .fragments([]) }
-            await self.app.setChatCategory(sid, to: catID)
-        } else {
-            return .fragments([])
+        case .categorize(let categoryID, let sessionID):
+            await self.app.closeRowMenu()
+            await self.app.setChatCategory(sessionID, to: categoryID)
         }
         return await self.changed()
     }
@@ -2298,25 +2308,18 @@ extension Controller {
 
 extension Controller {
 
-    func wireGroup_message_actions(_ router: EventRouter) {
-        wire(router, id: "msg-actions", events: [.click]) { event in await self.handleMessageAction(event) }
-    }
-
     /// The footer actions under a message.
     ///
-    /// copy never arrives here — the engine owns `[data-copy]`, so a copy
-    /// click carries no `targetId` this wire can act on. the server actions do:
-    /// `fork-<session>.<index>` and `regen-<session>.<index>` name the
-    /// conversation and the cut point.
-    func handleMessageAction(_ event: EventData) async -> HandlerOutcome {
-        guard let targetID = event.string("targetId") else { return .fragments([]) }
-        if let target = MessageAction.forkTarget(in: targetID) {
-            return await forkAt(target.sessionID, messageIndex: target.messageIndex)
+    /// copy never arrives here — the engine owns `[data-copy]`, so a copy click
+    /// reaches no container. the server actions do: the decoded identity names
+    /// the conversation and the cut point.
+    func handleMessageAction(_ action: MessageActionRoute) async -> HandlerOutcome {
+        switch action {
+        case .fork(let sessionID, let messageIndex):
+            return await forkAt(sessionID, messageIndex: messageIndex)
+        case .regenerate(let sessionID, let messageIndex):
+            return await regenerateAt(sessionID, messageIndex: messageIndex)
         }
-        if let target = MessageAction.regenerateTarget(in: targetID) {
-            return await regenerateAt(target.sessionID, messageIndex: target.messageIndex)
-        }
-        return .fragments([])
     }
 
     /// fork-here: open a new chat that keeps the transcript through the clicked
@@ -2540,11 +2543,9 @@ extension Controller {
         wireGroup_chatmenu(router)
     }
 
-    /// User-message footer actions (fork-here): a chat-panel wire, but not the
-    /// chat row menu's — keep the registrars one per surface.
-    private func wireMessageActions(_ router: EventRouter) {
-        wireGroup_message_actions(router)
-    }
+    // User-message footer actions (fork-here / regenerate) register at render
+    // time in `messageActionsHTML` (`.onAction` on the row), so there is no
+    // boot group for them.
 
     private func newChat() async {
         await app.ensureRuntime()
@@ -2569,18 +2570,14 @@ extension Controller {
         _ = await app.hint("New chat.")
     }
 
-    private func sessionListAction(_ tid: String) async -> HandlerOutcome {
-        if tid.hasPrefix("s-open-"), let id = dec(String(tid.dropFirst("s-open-".count))) {
+    /// a decoded chat-row action: the row body opens its conversation.
+    func handleChatRow(_ action: ChatRowAction) async -> HandlerOutcome {
+        switch action {
+        case .open(let id):
             await app.setActiveSession(id)
             await app.clearPendingDelete()
             return await self.changed()
         }
-        // The row menu (⋮) is toggled client-side; no server re-render so the
-        // open menu survives the click that opened it.
-        if tid.hasPrefix("s-menu-") {
-            return .fragments([])
-        }
-        return .fragments([])
     }
 
     private func deleteActiveChat() async {
@@ -2971,36 +2968,6 @@ extension Controller {
 
     private func wireProfiles(_ router: EventRouter) {
         wireGroup_profiles(router)
-    }
-
-    private func profileListAction(_ tid: String) async -> HandlerOutcome {
-        if tid.hasPrefix("pr-edit-"), let name = dec(String(tid.dropFirst("pr-edit-".count))) {
-            await self.app.setEditingProfile(name)
-            return await self.changed()
-        }
-        if tid.hasPrefix("pr-open-"), let name = dec(String(tid.dropFirst("pr-open-".count))) {
-            await self.app.selectProfile(name)
-            return await self.changed()
-        }
-        if tid.hasPrefix("pr-sel-"), let name = dec(String(tid.dropFirst("pr-sel-".count))) {
-            guard await self.app.activeSessionID != nil else {
-                _ = await app.hint("Open a chat first, then select the profile for it.", kind: "error")
-                return await self.changed()
-            }
-            await self.app.setChatProfile(name)
-            await self.app.selectProfile(name)
-            _ = await app.hint("Profile '\(name)' selected for this chat.")
-            return await self.changed()
-        }
-        if tid.hasPrefix("pr-del-"), let name = dec(String(tid.dropFirst("pr-del-".count))) {
-            if name == "default" {
-                _ = await app.hint("The default profile cannot be deleted.", kind: "error")
-                return await self.changed()
-            }
-            await self.app.requestProfileDelete(name)
-            return await self.changed()
-        }
-        return .fragments([])
     }
 
     /// Delete a non-default profile after the confirmation modal is confirmed,
@@ -3797,7 +3764,10 @@ extension Controller {
 extension Controller {
 
     func wireGroup_kanban_agent(_ router: EventRouter) {
-        wire(router, id: "kanban", events: [.click]) { event in await self.handleKbaClick(event) }
+        // the page's click actions register at render time in `kanbanAgentPage`
+        // (`.onAction` on the `kanban` container); the popover forms' Cancel
+        // buttons keep their own wire because each form is a submit boundary the
+        // outer container cannot see through.
         wire(router, id: "kba-pop-close", events: [.click]) { event in await self.handleKbaPopClose(event) }
         wire(router, id: "kba-sheet-close", events: [.click]) { event in await self.handleKbaSheetClose(event) }
         wire(router, id: "kba-col-form", events: [.submit]) { event in await self.handleKbaColForm(event) }
@@ -3810,66 +3780,46 @@ extension Controller {
         wire(router, id: "kba-sheet", events: [.click]) { event in await self.handleKbaSheet(event) }
     }
 
-    func handleKbaClick(_ event: EventData) async -> HandlerOutcome {
-        let tid = event.string("targetId") ?? ""
-        switch tid {
-        case "kba-addcol", "kba-addrow", "kba-addroot", "kba-settings":
-            await self.app.kbTogglePopover(tid)
-            return await self.changed()
-        case "kba-pop-close":
-            await self.app.kbSetPopover(nil)
-            await self.app.kbSetSheet(nil)
-            return await self.changed()
-        case "kba-sheet-close":
-            await self.app.kbSetSheet(nil)
-            return await self.changed()
-        default: break
-        }
-        if tid.hasPrefix("kba-selboard-") {
-            guard let id = dec(String(tid.dropFirst("kba-selboard-".count))) else { return .fragments([]) }
+    func handleKbaClick(_ action: KanbanAgentAction) async -> HandlerOutcome {
+        switch action {
+        case .addColumn, .addRow, .addRoot, .settings:
+            // the popover latch is keyed by the legacy element id the popovers
+            // are rendered under.
+            let popover: String
+            switch action {
+            case .addColumn: popover = "kba-addcol"
+            case .addRow: popover = "kba-addrow"
+            case .addRoot: popover = "kba-addroot"
+            default: popover = "kba-settings"
+            }
+            await self.app.kbTogglePopover(popover)
+        case .selectBoard(let id):
             await self.app.kbSelect(boardID: id)
-            return await self.changed()
-        }
-        if tid.hasPrefix("kba-card-") {
-            await self.app.kbSetSheet(dec(String(tid.dropFirst("kba-card-".count))))
-            return await self.changed()
-        }
-        if tid.hasPrefix("kba-colpop-") {
-            guard let cid = dec(String(tid.dropFirst("kba-colpop-".count))) else { return .fragments([]) }
-            await self.app.kbTogglePopover("kba-col-\(cid)")
-            return await self.changed()
-        }
-        // Destructive actions arm the shared middle-of-screen confirm first.
-        if tid.hasPrefix("kba-addcard-") {
-            await self.app.kbSetPopover(tid)
-            return await self.changed()
-        }
-        if tid.hasPrefix("kba-dellane-") {
-            await self.app.kbArmConfirm(ConfirmRequest(kind: "kba-lane", id: (dec(String(tid.dropFirst("kba-dellane-".count))) ?? ""),
+        case .card(let id):
+            await self.app.kbSetSheet(id)
+        case .columnPopover(let id):
+            await self.app.kbTogglePopover("kba-col-\(enc(id))")
+        case .addCard(let columnID, let laneID):
+            // the add-card form is addressed by the legacy two-segment key; the
+            // action carries the ids themselves so neither one is re-parsed.
+            await self.app.kbSetPopover("kba-addcard-\(enc(columnID))-\(enc(laneID))")
+        case .deleteLane(let id):
+            await self.app.kbArmConfirm(ConfirmRequest(kind: "kba-lane", id: id,
                 title: "Delete row?", body: "The row and its lane assignment will be removed. Cards in it are kept and must be re-homed."))
-            return await self.changed()
-        }
-        if tid.hasPrefix("kba-delcol-") {
-            await self.app.kbArmConfirm(ConfirmRequest(kind: "kba-col", id: (dec(String(tid.dropFirst("kba-delcol-".count))) ?? ""),
+        case .deleteColumn(let id):
+            await self.app.kbArmConfirm(ConfirmRequest(kind: "kba-col", id: id,
                 title: "Delete column?", body: "The column and its outgoing edges will be permanently deleted."))
-            return await self.changed()
-        }
-        if tid.hasPrefix("kba-deledge-") {
-            await self.app.kbArmConfirm(ConfirmRequest(kind: "kba-edge", id: (dec(String(tid.dropFirst("kba-deledge-".count))) ?? ""),
+        case .deleteEdge(let id):
+            await self.app.kbArmConfirm(ConfirmRequest(kind: "kba-edge", id: id,
                 title: "Delete edge?", body: "Cards can no longer move along this edge."))
-            return await self.changed()
-        }
-        if tid.hasPrefix("kba-delroot-") {
-            await self.app.kbArmConfirm(ConfirmRequest(kind: "kba-root", id: (dec(String(tid.dropFirst("kba-delroot-".count))) ?? ""),
+        case .deleteRoot(let id):
+            await self.app.kbArmConfirm(ConfirmRequest(kind: "kba-root", id: id,
                 title: "Delete root?", body: "The root and its whole card tree will be permanently deleted."))
-            return await self.changed()
-        }
-        if tid.hasPrefix("kba-resume-") {
-            await self.app.kbArmConfirm(ConfirmRequest(kind: "kba-resume", id: (dec(String(tid.dropFirst("kba-resume-".count))) ?? ""),
+        case .resumeRoot(let id):
+            await self.app.kbArmConfirm(ConfirmRequest(kind: "kba-resume", id: id,
                 title: "Resume root?", body: "The root returns to running; the next evaluation receives your resume context."))
-            return await self.changed()
         }
-        return .fragments([])
+        return await self.changed()
     }
 
     func handleKbaPopClose(_ event: EventData) async -> HandlerOutcome {

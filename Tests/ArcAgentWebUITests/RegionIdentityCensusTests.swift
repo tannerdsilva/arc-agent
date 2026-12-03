@@ -37,7 +37,6 @@ extension ArcWebUITestRoot {
 			"sess-list-body|sess-list",
 			"skill-new-main|skill-new",
 			"toasts|toast-dismiss",
-			"todo-add-form|todos",
 			// A9: the workspace panel is a 2.11.0 upload zone. `ws-drop` is the
 			// event-routing key (`upload-complete` lands here); `ws-panel` is the
 			// patch address the panel has always had. routing-only, like the dock.
@@ -93,13 +92,15 @@ extension ArcWebUITestRoot {
 		@Test("divergences are exactly the sanctioned set")
 		func divergencesAreEnumerated() async {
 			let m = await measured()
-			#expect(m.divergent == Self.sanctionedDivergences)
+			#expect(m.divergent == Self.sanctionedDivergences,
+			        "measured divergences: \(m.divergent.sorted())")
 		}
 
 		@Test("unaddressable elements are exactly the sanctioned set")
 		func unaddressableAreEnumerated() async {
 			let m = await measured()
-			#expect(m.unaddressable == Self.sanctionedUnaddressable)
+			#expect(m.unaddressable == Self.sanctionedUnaddressable,
+			        "measured unaddressable: \(m.unaddressable.sorted())")
 		}
 
 		@Test("every element carrying an id is a region the differ can key")

@@ -56,10 +56,10 @@ struct KanbanAgentPageTests {
         let (d, cards) = doc()
         let html = await markup(await makeApp(doc: d, cards: cards, boards: [d]))
         #expect(html.contains("Relay Hardening"))
-        #expect(html.contains("kba-addcol"))
-        #expect(html.contains("kba-addrow"))
-        #expect(html.contains("kba-addroot"))
-        #expect(html.contains("kba-settings"))
+        #expect(html.contains("data-action=\"kba~add-column\""))
+        #expect(html.contains("data-action=\"kba~add-row\""))
+        #expect(html.contains("data-action=\"kba~add-root\""))
+        #expect(html.contains("data-action=\"kba~settings\""))
         #expect(html.contains("kba-dot"))
     }
 
@@ -69,9 +69,9 @@ struct KanbanAgentPageTests {
         let html = await markup(await makeApp(doc: d, cards: cards))
         #expect(html.contains("Phase 1"))
         #expect(html.contains("Entry"))
-        #expect(html.contains("kba-card-\(enc("c1"))"))
+        #expect(html.contains("data-action=\"kba~card~c1\""))
         #expect(html.contains("Reproduce the wedge"))
-        #expect(html.contains("kba-colpop-\(enc("entry"))"))
+        #expect(html.contains("data-action=\"kba~column-popover~entry\""))
     }
 
     @Test("sheet renders the card contract, lineage and provenance")
@@ -109,7 +109,7 @@ struct KanbanAgentPageTests {
             alternativesConsidered: ["prior report"])
         let html = await markup(await makeApp(doc: d, cards: cards))
         #expect(html.contains("Replayed the sync log"))
-        #expect(html.contains("kba-resume-\(enc("r1"))"))
+        #expect(html.contains("data-action=\"kba~resume-root~r1\""))
         d.roots[0].state = .green
         d.roots[0].evidence = KanbanAgent.EvidenceChain(entries: [KanbanAgent.EvidenceChain.Entry(
             clause: "Relay restarts heal within 10 minutes.", cardIDs: ["c1"], reasoning: "Log shows heal")])

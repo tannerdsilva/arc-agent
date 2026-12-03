@@ -977,22 +977,25 @@ extension AppState {
         for t in items {
             rows.append(
                 Div(class: ClassName(t.done ? "todo-row done" : "todo-row")) {
-                    ArcButton(id: "todo-toggle-\(t.id)", component: nil, class: .todoCheck) {
+                    ArcButton(component: nil, class: .todoCheck) {
                         WebUIIcon(.check, size: .small)
                     }
                     .title(t.done ? "Mark not done" : "Mark done")
                     .aria(.label("Toggle"))
+                    .action(TodoAction.toggle(t.id))
                     Span(class: .todoText) { Text(t.text) }
-                    ArcButton(id: "todo-run-\(t.id)", component: nil, class: .todoRun) {
+                    ArcButton(component: nil, class: .todoRun) {
                         WebUIIcon(.play, size: .small)
                     }
                     .title("Run in chat")
                     .aria(.label("Run in chat"))
-                    ArcButton(id: "todo-del-\(t.id)", component: nil, class: .todoX) {
+                    .action(TodoAction.run(t.id))
+                    ArcButton(component: nil, class: .todoX) {
                         WebUIIcon(.x, size: .small)
                     }
                     .title("Remove")
                     .aria(.label("Remove"))
+                    .action(TodoAction.remove(t.id))
                 }
                 .data("tid", t.id)
             )
@@ -1015,16 +1018,17 @@ extension AppState {
                 }
                 TodoHeadActions {
                     if done > 0 {
-                        ArcButton("Clear done (\(done))", id: "todo-clear-done",
-                                  component: nil, class: .ghostBtn)
+                        ArcButton("Clear done (\(done))", component: nil, class: .ghostBtn)
                             .title("Remove completed todos")
+                            .action(TodoAction.clearDone)
                     }
-                    ArcButton(id: "todo-run-all", component: nil, class: .todoRunall) {
+                    ArcButton(component: nil, class: .todoRunall) {
                         Span(class: .todoRunallIco) { WebUIIcon(.fastForward, size: .small) }
                         Text("Run all")
                     }
                     .title("Run all open todos in chat")
                     .aria(.label("Run all open todos in chat"))
+                    .action(TodoAction.runAll)
                     Span(class: .todoPill) { Text("\(pending) open") }
                 }
             }
@@ -1039,8 +1043,9 @@ extension AppState {
                 rows
             }
             Div(class: .todoFoot) {
-                // the add form declares the boundary; its field keeps only ids
-                // (the engine reports the target, so the submit round-trips).
+                // the form owns its submit: `.on` registers it at render time
+                // under the form's own id, so the row container above answers
+                // only the decoded actions its descendants carry.
                 Form(action: "", method: nil, id: "todo-add-form", class: .todoAdd) {
                     Input(id: "todo-add-text", name: "todo-text",
                           placeholder: "Add a todo for this chat…", type: .text,
@@ -1048,10 +1053,16 @@ extension AppState {
                         .data("no-restore", "")
                     ArcButton("Add", class: .primaryBtn, type: .submit)
                 }
-                .data("component-id", "todos")
+                .on(.submit, outcome: { event in
+                    guard let controller = await self.controller else { return .fragments([]) }
+                    return await controller.handleTodosSubmit(event)
+                })
             }
         }
-        .wire("todos")
+        .onAction(TodoAction.self, id: "todos") { action, _ in
+            guard let controller = await self.controller else { return .fragments([]) }
+            return await controller.handleTodoAction(action)
+        }
     }
 
     /// Scheduled Jobs page — left panel: category tabs, live search, one row
@@ -1773,24 +1784,26 @@ extension AppState {
 extension Controller {
 
     func wireGroup_todos(_ router: EventRouter) {
-        wire(router, id: "todos", events: [.click, .submit]) { event in await self.handleTodos(event) }
+        // the todos panel registers at render time: the add form's submit in
+        // `todosTasksHTML` (`.on(.submit)`) and the task/queue containers there
+        // and in `queuePanelHTML` (`.onAction`). no boot group remains.
     }
 
-    func handleTodos(_ event: EventData) async -> HandlerOutcome {
-        if event.event == "submit" {
-            let text = event.string("todo-text") ?? ""
-            await self.app.addTodo(text)
-            return await self.changed()
-        }
-        guard let tid = event.string("targetId") else { return .fragments([]) }
-        // Clicks on the add-todo text field/form are cursor placement, not
-        // actions — never re-render from them (that would wipe the draft).
-        if tid.hasPrefix("todo-add") { return .fragments([]) }
-        if tid.hasPrefix("todo-toggle-") {
-            await self.app.toggleTodo(String(tid.dropFirst("todo-toggle-".count)))
-        } else if tid.hasPrefix("todo-del-") {
-            await self.app.removeTodo(String(tid.dropFirst("todo-del-".count)))
-        } else if tid == "todo-run-all" {
+    /// the todos add form's submit.
+    func handleTodosSubmit(_ event: EventData) async -> HandlerOutcome {
+        let text = event.string("todo-text") ?? ""
+        await self.app.addTodo(text)
+        return await self.changed()
+    }
+
+    /// a decoded todo action.
+    func handleTodoAction(_ action: TodoAction) async -> HandlerOutcome {
+        switch action {
+        case .toggle(let id):
+            await self.app.toggleTodo(id)
+        case .remove(let id):
+            await self.app.removeTodo(id)
+        case .runAll:
             let ids = await self.app.openTodoIDs()
             let texts = await self.app.openTodoTexts()
             guard !texts.isEmpty else {
@@ -1802,8 +1815,7 @@ extension Controller {
             let prompt = texts.joined(separator: "\n")
             await self.app.switchView(.chat)
             return await self.submitChat(text: prompt)
-        } else if tid.hasPrefix("todo-run-") {
-            let id = String(tid.dropFirst("todo-run-".count))
+        case .run(let id):
             if let text = await self.app.todoText(for: id) {
                 // Running a todo marks it done.
                 await self.app.markTodosDone([id])
@@ -1812,7 +1824,7 @@ extension Controller {
                 await self.app.switchView(.chat)
                 return await self.submitChat(text: text)
             }
-        } else if tid.hasPrefix("todo-clear-done") {
+        case .clearDone:
             await self.app.clearDoneTodos()
         }
         return await self.changed()

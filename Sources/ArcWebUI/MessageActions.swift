@@ -52,42 +52,16 @@ enum MessageAction: Equatable, Sendable {
         }
     }
 
-    /// the id the engine reports as `targetId` for this action. nil when the
-    /// action never reaches the server.
-    var wireID: String? {
+    /// the action identity this entry carries on the wire. nil when the action
+    /// never reaches the server.
+    var route: MessageActionRoute? {
         switch self {
         case .copy: nil
         case .regenerate(let sessionID, let messageIndex):
-            "regen-\(enc(sessionID)).\(messageIndex)"
+            .regenerate(sessionID: sessionID, messageIndex: messageIndex)
         case .fork(let sessionID, let messageIndex):
-            "fork-\(enc(sessionID)).\(messageIndex)"
+            .fork(sessionID: sessionID, messageIndex: messageIndex)
         }
-    }
-
-    static func forkTarget(in wireID: String) -> (sessionID: String, messageIndex: Int)? {
-        target(in: wireID, prefix: "fork-")
-    }
-
-    static func regenerateTarget(in wireID: String) -> (sessionID: String, messageIndex: Int)? {
-        target(in: wireID, prefix: "regen-")
-    }
-
-    /// Decode `<kind>-<session>.<index>` back to its two fields.
-    ///
-    /// `enc` is base64url, whose alphabet is `A-Z a-z 0-9 - _`; `.` cannot
-    /// occur inside it, so the first dot is the field boundary and the session
-    /// id never needs escaping a second time.
-    private static func target(
-        in wireID: String, prefix: String
-    ) -> (sessionID: String, messageIndex: Int)? {
-        guard wireID.hasPrefix(prefix) else { return nil }
-        let parts = wireID.dropFirst(prefix.count).split(separator: ".", maxSplits: 1).map(String.init)
-        guard parts.count == 2,
-              let sessionID = dec(parts[0]),
-              !sessionID.isEmpty,
-              let messageIndex = Int(parts[1]),
-              messageIndex >= 0 else { return nil }
-        return (sessionID, messageIndex)
     }
 }
 
@@ -135,12 +109,13 @@ extension AppState {
 
     /// The hover footer under a message.
     ///
-    /// The row is one event boundary (`msg-actions`); each id-bearing control
-    /// inside it reports itself as the engine's `targetId`, which is the shape
-    /// `ClickIdentityContractTests` requires (the boundary must be an ancestor,
-    /// never the control itself). A row with no server action carries no
+    /// The row is one action container (`msg-actions`): each server control
+    /// inside it carries its own `data-action` identity and registers nothing,
+    /// so the row's one `.onAction` registration decodes whichever control was
+    /// clicked (the boundary must be an ancestor, never the control itself —
+    /// `ClickIdentityContractTests`). A row with no server action carries no
     /// boundary at all, so a transcript without a session (a task thread) does
-    /// not route its copy button into a wire that cannot act.
+    /// not route its copy button into a container that cannot act.
     func messageActionsHTML(_ actions: [MessageAction]) -> some WebUI.View {
         let controls: [any WebUI.View] = actions.map { actionButtonHTML($0) }
         let row = Div(class: .msgFoot) {
@@ -149,16 +124,20 @@ extension AppState {
             }
         }
         return Group {
-            if actions.contains(where: { $0.wireID != nil }) {
-                row.wire("msg-actions")
+            if actions.contains(where: { $0.route != nil }) {
+                row.onAction(MessageActionRoute.self, id: "msg-actions") { action, _ in
+                    guard let controller = await self.controller else { return .fragments([]) }
+                    return await controller.handleMessageAction(action)
+                }
             } else {
                 row
             }
         }
     }
 
-    /// One footer control. Copy is a client delegate (`data-copy`); fork is a
-    /// server action whose id encodes the session and cut point.
+    /// One footer control. Copy is a client delegate (`data-copy`); fork and
+    /// regenerate are server actions whose identity encodes the session and cut
+    /// point.
     private func actionButtonHTML(_ action: MessageAction) -> some WebUI.View {
         Group {
             switch action {
@@ -175,12 +154,15 @@ extension AppState {
                 .title(action.title)
                 .aria(.label(action.title))
             case .regenerate, .fork:
-                ArcButton(id: action.wireID, component: nil, class: .msgActionBtn) {
-                    WebUIIcon(action.icon, size: .small)
-                    Span { Text(action.label) }
+                if let route = action.route {
+                    ArcButton(component: nil, class: .msgActionBtn) {
+                        WebUIIcon(action.icon, size: .small)
+                        Span { Text(action.label) }
+                    }
+                    .title(action.title)
+                    .aria(.label(action.title))
+                    .action(route)
                 }
-                .title(action.title)
-                .aria(.label(action.title))
             }
         }
     }
