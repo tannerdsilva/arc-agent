@@ -917,6 +917,12 @@ public static let css: String = """
     .num-input { width: 96px; padding: 8px; background: var(--code-bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; font-size: 13px; }
     .set-row .set-label { flex: 1; font-size: 0.92em; }
     .set-row .set-label small { display: block; color: var(--muted); font-size: 0.92em; margin-top: 1px; }
+    /* the framework's base sheet paints every `code` with `--color-primary-400`
+       (`#818CF8` in dark), which measured 4.38:1 against `--color-bg-inset` at a
+       caption's 10.5px — below the 4.5:1 the contrast gate requires. a code chip
+       inside a caption or a hint is a typographic marker, not a link, so it
+       carries that line's own colour (`--muted` on that surface measures 4.87:1). */
+    .set-row .set-label small code, .detail-sub small code { color: inherit; }
     .set-row select, .set-row input[type="text"], .set-row input[type="password"] {
       background: var(--surface); border: 1px solid var(--border);
       border-radius: var(--radius-sm); color: var(--text);
@@ -924,6 +930,7 @@ public static let css: String = """
     }
     .set-row select:focus, .set-row input:focus { border-color: var(--accent-border); }
     .set-hint { color: var(--muted); font-size: 0.86em; }
+    .set-hint code { color: inherit; }
     /* the incomplete-storage note (set-warn) was markup-only until the census
        learned to read escaped-quote markup; a warning needs its colour. */
     .set-warn { color: var(--warning); }
