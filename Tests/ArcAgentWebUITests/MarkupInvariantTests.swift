@@ -109,23 +109,23 @@ extension ArcWebUITestRoot {
 	    func booleanAttributes() {
 	        // ArcButton: disabled, hidden
 	        let disabled = ArcButton("x", class: "c", disabled: true).markup.html
-	        #expect(disabled.contains("disabled=\"\""))
+	        #expect(disabled.contains(" disabled"))
 	        #expect(!disabled.contains("disabled=\"false\""))
 	        let notDisabled = ArcButton("x", class: "c", disabled: false).markup.html
 	        #expect(!notDisabled.contains("disabled"))
 
 	        let hidden = ArcButton("x", class: "c", hidden: true).markup.html
-	        #expect(hidden.contains("hidden=\"\""))
+	        #expect(hidden.contains(" hidden"))
 	        let notHidden = ArcButton("x", class: "c", hidden: false).markup.html
 	        #expect(!notHidden.contains("hidden"))
 
 	        // ArcSwitch: checked, data-no-restore
 	        let on = ArcSwitch(id: "s", on: true).markup.html
-	        #expect(on.contains("checked=\"\""))
-	        #expect(on.contains("data-no-restore=\"\""))
+	        #expect(on.contains(" checked"))
+	        #expect(on.contains("data-no-restore"))
 	        let off = ArcSwitch(id: "s", on: false).markup.html
 	        #expect(!off.contains("checked"))
-	        #expect(off.contains("data-no-restore=\"\""))
+	        #expect(off.contains("data-no-restore"))
 
 	        // disabled="false" must never occur anywhere
 	        let all = disabled + notDisabled + hidden + notHidden + on + off

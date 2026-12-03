@@ -14,7 +14,10 @@ import WebUICore
 /// fourth reproduction of D-5(a′): signal 11 in the render parity suite the
 /// moment `DraftIdentity` + `DraftSeed` joined a six-modifier chain. Writing
 /// the attributes into the element's own open tag adds the markup and leaves
-/// the chain empty — the same mitigation `ChatScroller` and `UploadZone` carry.
+/// the chain empty — the same mitigation `ChatScroller` and `ArcUploadZone` carry.
+/// The tag is now a single `Element(.textarea, bag)` whose bag holds the typed
+/// `ElementAttribute` values directly, so there is still no chain: the open tag
+/// is the element's, not a stack of wrappers.
 ///
 /// `session` is the conversation this draft belongs to, not a constant key: the
 /// engine's identity change (a session switch) writes `seed` and rewrites
@@ -23,13 +26,7 @@ import WebUICore
 /// `seed` travels separately from the element's own value because `value` is
 /// written as the textarea's text content, which the engine's state restore
 /// overwrites with the pre-patch value.
-///
-/// deliberately not an `Element`: the framework attribute-type strings
-/// (`AutogrowAttribute`, `DraftIdentityAttribute`, `DraftSeedAttribute`,
-/// `SubmitOnEnterAttribute`, `ClearOnSubmitAttribute`, `FocusOnAppearAttribute`)
-/// are raw `attributeText` payloads, so the open tag is assembled here rather
-/// than through the typed bag — expressing them would need a second parser.
-struct ComposerText: WebUI.View {
+struct ComposerText: ArenaBackedView {
     /// the field identity — `id` and `name`, one spelling.
     var field: FieldID
     /// the routing identity the engine dispatches `data-event` on.
@@ -57,39 +54,37 @@ struct ComposerText: WebUI.View {
         self.rows = rows
     }
 
-    func render(into buffer: inout HTMLBuffer) {
-        var attributes = " id=\"\(htmlEscape(field.rawValue))\""
-        attributes += " name=\"\(htmlEscape(field.rawValue))\""
-        attributes += " rows=\"\(rows)\""
+    var viewNode: ViewNode {
+        var attributes: [ElementAttribute] = []
+        attributes.append(.id(field.rawValue))
+        attributes.append(.name(field.rawValue))
+        attributes.append(.rows(rows))
         if !placeholder.isEmpty {
-            attributes += " placeholder=\"\(htmlEscape(placeholder))\""
+            attributes.append(.placeholder(placeholder))
         }
-        attributes += " data-component-id=\"\(htmlEscape(component))\""
-        attributes += AutogrowAttribute().attributeText
+        attributes.append(.data(name: "component-id", value: component))
+        attributes.append(.attribute(AutogrowAttribute()))
         // `data-session` is read by the round4 UX-40 gate, which witnesses the
         // switch by it; the identity below is the engine's own key.
-        attributes += " data-session=\"\(htmlEscape(session))\""
-        attributes += DraftIdentityAttribute(key: session).attributeText
-        attributes += DraftSeedAttribute(text: value).attributeText
+        attributes.append(.data(name: "session", value: session))
+        attributes.append(.attribute(DraftIdentityAttribute(key: session)))
+        attributes.append(.attribute(DraftSeedAttribute(text: value)))
         // the sheet's `.composer-bar textarea` rule owns the box: `min-height:
         // 24px` and the `max-height: 180px` cap the old client resizer computed
         // in JS both live there, so the element carries no inline style.
-        attributes += " data-prevent-enter=\"send\""
+        attributes.append(.data(name: "prevent-enter", value: "send"))
         // the submit gesture is the ENGINE's (no-webui 2.17.0): `.plain` submits
         // on Enter and leaves Shift+Enter a newline, the binder returns early on
         // an IME composition, and `data-clear-on-submit` empties the field on
         // the submit event. A textarea opts in by value, never by presence.
-        attributes += SubmitOnEnterAttribute(mode: .plain).attributeText
-        attributes += ClearOnSubmitAttribute().attributeText
+        attributes.append(.attribute(SubmitOnEnterAttribute(mode: .plain)))
+        attributes.append(.attribute(ClearOnSubmitAttribute()))
         // focus on appearance (no-webui 3.1.0, A16d): boot and every patch that
         // inserts/replaces this textarea put the caret here when NOTHING holds
         // focus — the new-chat click and the post-submit re-render both land
         // here, and a reader mid-field elsewhere is never interrupted. It
         // retires the overlay's new-chat caret and the post-patch marker seam.
-        attributes += FocusOnAppearAttribute().attributeText
-        buffer.beginElement("textarea", attributes)
-        buffer.endOpenTag()
-        buffer.appendEscaped(value)
-        buffer.endElement()
+        attributes.append(.attribute(FocusOnAppearAttribute()))
+        return Element(.textarea, attributes) { Text(value) }.viewNode
     }
 }

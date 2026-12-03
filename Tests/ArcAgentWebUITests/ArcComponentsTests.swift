@@ -68,7 +68,7 @@ extension ArcWebUITestRoot {
 	    @Test("arc button disabled emits disabled=\"\" not disabled=\"false\"")
 	    func arcButtonDisabled() {
 	        let html = ArcButton("x", class: "c", disabled: true).markup.html
-	        #expect(html.contains("disabled=\"\""))
+	        #expect(html.contains(" disabled"))
 	        #expect(!html.contains("disabled=\"false\""))
 	    }
 
@@ -81,7 +81,7 @@ extension ArcWebUITestRoot {
 	    @Test("arc button hidden emits hidden=\"\"")
 	    func arcButtonHidden() {
 	        let html = ArcButton("x", class: "c", hidden: true).markup.html
-	        #expect(html.contains("hidden=\"\""))
+	        #expect(html.contains(" hidden"))
 	    }
 
 	    @Test("arc button hidden=false omits the attribute")
@@ -116,8 +116,8 @@ extension ArcWebUITestRoot {
 	        #expect(html.contains("<input type=\"checkbox\""))
 	        #expect(html.contains("id=\"sk-toggle-abc\""))
 	        #expect(html.contains("value=\"sk-toggle-abc\""))
-	        #expect(html.contains("data-no-restore=\"\""))
-	        #expect(html.contains("checked=\"\""))
+	        #expect(html.contains("data-no-restore"))
+	        #expect(html.contains(" checked"))
 	        #expect(html.contains("<span class=\"track\"></span>"))
 	        #expect(html.contains("<span class=\"knob\"></span>"))
 	        #expect(html.contains("</label>"))

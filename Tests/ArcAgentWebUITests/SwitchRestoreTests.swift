@@ -51,21 +51,21 @@ extension ArcWebUITestRoot {
 		func switchesIgnoreFragmentRestore() {
 			let on = ArcSwitch(id: "sk-alpha", on: true).markup.html
 			#expect(
-				on.contains("data-no-restore=\"\""),
+				on.contains("data-no-restore"),
 				"an on switch must emit data-no-restore — without it a patch re-applies the stale checked"
 			)
 			#expect(
-				on.contains("checked=\"\""),
+				on.contains(" checked"),
 				"an on switch must still emit checked — the opt-out suppresses restore, not the server value"
 			)
 
 			let off = ArcSwitch(id: "sk-beta", on: false).markup.html
 			#expect(
-				off.contains("data-no-restore=\"\""),
+				off.contains("data-no-restore"),
 				"an off switch must emit data-no-restore too"
 			)
 			#expect(
-				!off.contains("checked=\"\""),
+				!off.contains(" checked"),
 				"an off switch must not emit checked"
 			)
 		}

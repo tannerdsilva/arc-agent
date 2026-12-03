@@ -12,14 +12,14 @@ import WebUI
 /// signal 11 once its modifier chain grows, and the fault is a bad retain in the
 /// generated pack copy, not a stack overflow. Measured here: `#ws-dock` with
 /// three more modifiers renders alone and segfaults every `appShell()` render.
-/// Writing the attributes into the element's own open tag adds the markup and
-/// leaves the chain untouched.
+/// The attributes are the element's own typed bag now, so the open tag is one
+/// `Element(.div, attributes)` and the chain stays empty.
 ///
 /// `component` + `event` are the routing identity the engine dispatches
 /// `upload-complete` on: a zone that declares that event alone swallows no
 /// click (the engine delivers only the event a component declares), which is why
 /// the composer form — which must also submit — keeps its plain modifiers.
-struct ArcUploadZone: WebUI.View {
+struct ArcUploadZone: ArenaBackedView {
     var id: String?
     var className: ClassName?
     /// where the file lands, as the route named it.
@@ -56,21 +56,19 @@ struct ArcUploadZone: WebUI.View {
         self.content = content()
     }
 
-    func render(into buffer: inout HTMLBuffer) {
-        var attributes = ""
-        if let id { attributes += " id=\"\(htmlEscape(id))\"" }
-        if let className { attributes += " class=\"\(htmlEscape(className.value))\"" }
-        // the vocabulary owns the name and the spelling of both: `attributeText`
-        // escapes the value and emits the bare form for an empty destination.
-        attributes += destination.attributeText
-        if let nameTemplate { attributes += nameTemplate.attributeText }
-        attributes += " data-upload-to=\"\(htmlEscape(route))\""
+    var viewNode: ViewNode {
+        var attributes: [ElementAttribute] = []
+        if let id { attributes.append(.id(id)) }
+        if let className { attributes.append(.class(className)) }
+        // the vocabulary owns the name and the spelling of both: the typed
+        // attribute escapes the value and emits the bare form for an empty
+        // destination.
+        attributes.append(.attribute(destination))
+        if let nameTemplate { attributes.append(.attribute(nameTemplate)) }
+        attributes.append(.data(name: "upload-to", value: route))
         if let component, !component.isEmpty {
-            attributes += Wire(ComponentID(component), on: event).attributeText
+            attributes.append(.wire(Wire(ComponentID(component), on: event)))
         }
-        buffer.beginElement("div", attributes)
-        buffer.endOpenTag()
-        content.render(into: &buffer)
-        buffer.endElement()
+        return Element(.div, attributes) { content }.viewNode
     }
 }

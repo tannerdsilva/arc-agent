@@ -7,18 +7,18 @@ import WebUI
 /// reading keys need. The engine writes `data-follow-state="away"` itself;
 /// that output is never an input here.
 ///
-/// **A component, not a modifier chain**, for the same reason `UploadZone` is
+/// **A component, not a modifier chain**, for the same reason `ArcUploadZone` is
 /// one: `chatMain()` participates in the shell's `TupleView`, and four more
 /// modifier nodes on this element segfault every render (measured: signal 11
 /// in the render-parity suite — the D-5(a′) bad pack-copy retain, not a stack
-/// overflow). Writing the attributes into the element's own open tag adds the
-/// markup and leaves the chain untouched.
+/// overflow). The attributes are the element's own typed bag now, so the open
+/// tag is one `Element(.div, attributes)` and the chain stays empty.
 ///
 /// `session` is the conversation id, not a constant key: a rail return
 /// restores this chat's offset and a session switch never inherits another
 /// chat's. The engine ignores an empty key, so an unauthenticated render emits
 /// none.
-struct ChatScroller: WebUI.View {
+struct ChatScroller: ArenaBackedView {
     /// the id the scroller is keyed by — `chat-scroll` in the chat panel.
     var id: String
     /// the conversation this transcript belongs to; the scroll-memory key.
@@ -35,20 +35,18 @@ struct ChatScroller: WebUI.View {
         self.content = content()
     }
 
-    func render(into buffer: inout HTMLBuffer) {
-        var attributes = " id=\"\(htmlEscape(id))\""
-        attributes += " class=\"\(htmlEscape(ClassName(.chatScroll).value))\""
-        attributes += " data-session=\"\(htmlEscape(session))\""
-        attributes += ScrollFollowAttribute(mode: .bottom).attributeText
-        attributes += ReadingKeysAttribute().attributeText
+    var viewNode: ViewNode {
+        var attributes: [ElementAttribute] = []
+        attributes.append(.id(id))
+        attributes.append(.class(ClassName(.chatScroll)))
+        attributes.append(.data(name: "session", value: session))
+        attributes.append(.attribute(ScrollFollowAttribute(mode: .bottom)))
+        attributes.append(.attribute(ReadingKeysAttribute()))
         if !session.isEmpty {
-            attributes += ScrollKeyAttribute(key: session).attributeText
+            attributes.append(.attribute(ScrollKeyAttribute(key: session)))
         }
         // `data-reading-keys` acts only while the region contains focus.
-        attributes += " tabindex=\"0\""
-        buffer.beginElement("div", attributes)
-        buffer.endOpenTag()
-        content.render(into: &buffer)
-        buffer.endElement()
+        attributes.append(.tabindex(0))
+        return Element(.div, attributes) { content }.viewNode
     }
 }

@@ -227,7 +227,7 @@ extension ArcWebUITestRoot {
                 return
             }
             let close = String(views[closeStart.lowerBound..<closeEnd.lowerBound])
-            #expect(close.contains("FocusReturn(id: \"ctx-chip-summary\").attribute().attributeText"),
+            #expect(close.contains(".behavior(FocusReturn(id: \"ctx-chip-summary\"))"),
                     "the pane's close must declare `data-focus-return=\"ctx-chip-summary\"` — without it Escape/close leaves focus on <body>")
             #expect(!close.contains("autofocus"),
                     "the pane's close must not carry `autofocus`: 3.1.0's FocusInto is the entry path, first and every later open")

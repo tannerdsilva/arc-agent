@@ -4,25 +4,26 @@ import WebUI
 /// span.track + span.knob`. Used at 13 sites.
 ///
 /// `component: nil` and `component: ""` both omit `data-component-id`.
-/// `on` emits `checked=""`; `value` is the checkbox's `value` attribute (several
-/// arc switches carry `sk-toggle-<enc>` / `ts-<enc>` there and their change
-/// wires read it).
+/// `on` emits the framework's bare `checked`; `value` is the checkbox's `value`
+/// attribute (several arc switches carry `sk-toggle-<enc>` / `ts-<enc>` there and
+/// their change wires read it).
 ///
-/// deliberately not an `Element`: `extraAttributes` is a raw seam carrying
-/// `controlAttributes` / `DismissStack` / `FocusReturn` / `Clipboard` strings,
-/// so expressing the open tag through the typed bag would need a second
-/// attribute parser.
-public struct ArcSwitch: WebUI.View {
+/// `attributes` is the typed seam a render-time call site used to fill with
+/// raw attribute text; `control` is the typed registration door — the arena
+/// registers the handler and folds the routing pair into the input's own open tag.
+public struct ArcSwitch: ArenaBackedView {
 	public let id: String
 	public let on: Bool
 	public let component: String?
 	public let event: String?
 	public let value: String?
 	public let ariaLabel: String?
-	/// raw attributes emitted verbatim after the routing pair — a leading space
-	/// included. the seam a render-time control uses to carry
-	/// `controlAttributes` output (id + event) it registered while rendering.
-	public var extraAttributes: String = ""
+	/// typed extras emitted after the routing identity — the slot the old seam
+	/// occupied.
+	public var attributes: [ElementAttribute] = []
+	/// the render-time interaction this switch carries (replaces
+	/// `controlAttributes` text).
+	public var control: ControlBinding? = nil
 
 	public init(
 		id: String,
@@ -31,7 +32,8 @@ public struct ArcSwitch: WebUI.View {
 		event: String? = nil,
 		value: String? = nil,
 		ariaLabel: String? = nil,
-		extraAttributes: String = ""
+		attributes: [ElementAttribute] = [],
+		control: ControlBinding? = nil
 	) {
 		self.id = id
 		self.on = on
@@ -39,36 +41,31 @@ public struct ArcSwitch: WebUI.View {
 		self.event = event
 		self.value = value
 		self.ariaLabel = ariaLabel
-		self.extraAttributes = extraAttributes
+		self.attributes = attributes
+		self.control = control
 	}
 
-	public func render(into buffer: inout HTMLBuffer) {
-		var attributes = ""
+	public var viewNode: ViewNode {
+		var input: [ElementAttribute] = [.type("checkbox"), .id(id)]
 		if let component, !component.isEmpty {
-			attributes += " data-component-id=\"\(htmlEscape(component))\""
+			input.append(.data(name: "component-id", value: component))
 		}
 		if let event, !event.isEmpty {
-			attributes += " data-event=\"\(htmlEscape(event))\""
+			input.append(.data(name: "event", value: event))
 		}
-		if !extraAttributes.isEmpty { attributes += extraAttributes }
+		input += attributes
 		if let value, !value.isEmpty {
-			attributes += " value=\"\(htmlEscape(value))\""
+			input.append(.value(value))
 		}
-		attributes += " data-no-restore=\"\""
+		input.append(.behavior(NoRestore()))
 		if let ariaLabel, !ariaLabel.isEmpty {
-			attributes += " aria-label=\"\(htmlEscape(ariaLabel))\""
+			input.append(.aria([.label(ariaLabel)]))
 		}
-		if on { attributes += " checked=\"\"" }
-
-		buffer.beginElement("label", "class=\"switch\"")
-		buffer.endOpenTag()
-		buffer.voidElement("input", "type=\"checkbox\" id=\"\(htmlEscape(id))\"\(attributes)")
-		buffer.beginElement("span", "class=\"track\"")
-		buffer.endOpenTag()
-		buffer.endElement()
-		buffer.beginElement("span", "class=\"knob\"")
-		buffer.endOpenTag()
-		buffer.endElement()
-		buffer.endElement()
+		if on { input.append(.flag(.checked)) }
+		return Element(.label, [.class(ClassName("switch"))]) {
+			VoidElement(.input, input, control: control)
+			Element(.span, [.class(ClassName("track"))])
+			Element(.span, [.class(ClassName("knob"))])
+		}.viewNode
 	}
 }

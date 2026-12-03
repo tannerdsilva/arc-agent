@@ -303,7 +303,7 @@ extension ArcWebUITestRoot {
             // both rows keep a live switch: the toolset is on, so the
             // operator can switch the tool back on from this row.
             #expect(Self.count(of: "id=\"tl-toggle-", in: html) == 2)
-            #expect(Self.count(of: " disabled=\"\"", in: html) == 0,
+            #expect(Self.count(of: " disabled aria-disabled", in: html) == 0,
                     "a per-tool disable must not disable the control that undoes it")
         }
 

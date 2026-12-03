@@ -355,31 +355,33 @@ private func withMixedPageServer(
 
     let pageRouter = Router {
         WorkspaceUpload.pageRoute("/", tokens: tokens) { _, token, intent in
-            // the SESSION population: this call is `controlAttributes`, the same
-            // entry point arc's Views use through `ArcButton.extraAttributes`.
-            // It is executed here, inside the render context the server
-            // establishes for this response, so it registers into THIS render's
+            // the SESSION population: a typed `ControlBinding` rendered through
+            // one `Element`, the same door arc's Views use. It is rendered here,
+            // inside the render context the server establishes for this
+            // response, so the arena registers the handler into THIS render's
             // session — the one the minted token names.
-            let wiring = controlAttributes(id: Population.mixed, event: .click) { _ in
-                [FragmentUpdate(
+            let wiring = ControlBinding(id: ComponentID(Population.mixed), event: .click, outcome: { _ in
+                .fragments([FragmentUpdate(
                     id: Population.sessionFragment,
                     html: "session:\(token)",
                     transition: false
-                )]
-            }
+                )])
+            })
             // the `.refresh` population: the handler moves state and answers the
             // framework outcome; the server re-renders this page and ships the
             // region whose bytes moved.
-            let refreshWiring = controlAttributes(id: Population.refreshControl, event: .click, outcome: { _ in
+            let refreshWiring = ControlBinding(id: ComponentID(Population.refreshControl), event: .click, outcome: { _ in
                 await probe.flip()
                 return .refresh
             })
             await probe.note(intent)
             let label = await probe.current()
+            let probeButton = Element(.button, [.id("probe")], control: wiring) { Text("probe") }
+            let refreshButton = Element(.button, [.id(Population.refreshControl)], control: refreshWiring) { Text("refresh") }
             let markup = """
-                <div id="app"><button id="probe"\(wiring)>probe</button>\
+                <div id="app">\(probeButton.markup.html)\
                 <button id="legacy" data-component-id="legacy" data-event="click">legacy</button>\
-                <button id="\(Population.refreshControl)"\(refreshWiring)>refresh</button>\
+                \(refreshButton.markup.html)\
                 <div id="\(Population.refreshSlot)">\(label)</div></div>
                 """
             return AppShell.makeDocument(

@@ -1448,8 +1448,8 @@ final class Controller: Sendable {
     // MARK: Logs
 
     // logs register at render time in `logsPanel` (`.control(id:)` for the
-    // filter boundary, `controlAttributes` through `ArcButton.extraAttributes`
-    // for the clear button); there is no boot group to wire.
+    // filter boundary, a typed `ControlBinding` on the `ArcButton` for the
+    // clear button); there is no boot group to wire.
 
     // MARK: Insights
 
@@ -3013,8 +3013,8 @@ extension Controller {
     // MARK: Tools
 
     // tools register at render time in `toolsPanel` (`.control(id:on:)` for the
-    // row boundary, `controlAttributes` through `ArcSwitch.extraAttributes` for
-    // each toolset toggle); there is no boot group to wire.
+    // row boundary, a typed `ControlBinding` on each `ArcSwitch` for the
+    // toolset toggles); there is no boot group to wire.
 
     // MARK: Tool plugins (Settings)
 

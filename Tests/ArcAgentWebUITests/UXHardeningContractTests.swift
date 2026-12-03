@@ -419,8 +419,12 @@ extension ArcWebUITestRoot {
                 engine.contains("if (memo.active && memo.active.isConnected) { return; }"),
                 "the restore must be skipped while the focused node survived, or it yanks focus from where the user moved it"
             )
+            // the declaration is a typed behavior now: rendering it must produce
+            // the attribute the engine reads. a renamed attribute leaves every
+            // declaration inert.
+            let focusReturn = Div {}.attributes([.behavior(FocusReturn(id: "some-control"))]).markup.html
             #expect(
-                FocusReturn(id: "some-control").attribute().attributeText == " data-focus-return=\"some-control\"",
+                focusReturn == #"<div data-focus-return="some-control"></div>"#,
                 "`FocusReturn` must serialize to the attribute the engine reads — a renamed attribute leaves every declaration inert"
             )
             // the REGION form of T26 (a `data-focus-return` wrapper around a
@@ -1622,7 +1626,7 @@ extension ArcWebUITestRoot {
             // The toggle and the scrim both name `app`, and the sheet keys the
             // scrim on the attribute — no client code in the chain.
             let views = Self.views
-            #expect(views.contains("data-drawer-toggle=\"app\""),
+            #expect(views.contains(".behavior(DrawerToggle(drawerID: \"app\"))"),
                     "the topbar toggle is the engine's drawer control")
             #expect(views.contains(".data(\"drawer-toggle\", \"app\")"),
                     "and the scrim is the second one — its own click is the close")

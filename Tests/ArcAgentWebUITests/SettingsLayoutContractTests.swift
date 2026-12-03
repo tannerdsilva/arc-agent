@@ -86,7 +86,7 @@ extension ArcWebUITestRoot {
                     "the aux picker offers 'Main model' as its default row")
             #expect(views.contains("auxmc-toggle-"),
                     "the aux edit form has a styled configuration dropdown")
-            #expect(views.contains("controlAttributes(id: \"auxmc\"") ||
+            #expect(views.contains("ControlBinding(id: ComponentID(\"auxmc-toggle\")") ||
                     views.contains(".control(id: \"auxmc\""),
                     "the aux picker boundary registers at render time")
             #expect(!actions.contains("@WireGroup(\"settings\")"),

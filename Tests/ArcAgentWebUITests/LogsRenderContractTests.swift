@@ -8,8 +8,8 @@ import WebUICore
 // the logs group (Task 2.2): both controls — the chip boundary that answers
 // `log-filter` and the clear button — register during the render pass instead
 // of through `wireGroup_logs`. the clear button is an `ArcButton`, so its pair
-// travels through `extraAttributes`; that is the declared parity delta (one
-// `data-event="click"` on `#log-clear` in `logs-panel`).
+// travels through its typed `control` binding; that is the declared parity
+// delta (one `data-event="click"` on `#log-clear` in `logs-panel`).
 extension ArcWebUITestRoot {
     @Suite("Logs render", .serialized)
     struct LogsRenderContractTests {

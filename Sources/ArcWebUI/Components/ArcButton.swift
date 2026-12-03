@@ -1,11 +1,11 @@
 import WebUI
-import WebUIDesignSystem
 
 /// A typed button that replaces `Helpers.btn(...)` and every literal `<button>`.
 ///
 /// Content has exactly one source: a text label, or a view builder — never both.
-/// The `@HTMLComponent` macro generates one init per content case; every stored
-/// property becomes a shared parameter (order and defaults preserved).
+/// The two initializers below are the macro's generated pair, written out now
+/// that the open tag is typed: the label form takes the text unlabelled, the
+/// builder form takes the closure last.
 ///
 /// `component: nil` and `component: ""` both omit `data-component-id` — the
 /// engine matches on attribute presence, so `data-component-id=""` would shadow
@@ -16,15 +16,16 @@ import WebUIDesignSystem
 /// `sk-delete`→`skill-delete`, `skill-new-main`→`skill-new`). When `routing` is
 /// non-nil it wins over `component`; otherwise `component` is used as before.
 ///
-/// `disabled` and `hidden` emit `name=""` (boolean attribute spelling), never
+/// `disabled` and `hidden` emit the framework's bare presence spelling, never
 /// `name="false"`, and are omitted when false.
 ///
-/// deliberately not an `Element`: `extraAttributes` is a raw seam carrying
-/// `controlAttributes` / `DismissStack` / `FocusReturn` / `Clipboard` strings
-/// at ~20 call sites, so expressing the open tag through the typed bag would
-/// need a second attribute parser (the plan's one-serializer rule rejects it).
-@HTMLComponent(.text("label", unlabeled: true), .builder("views"))
-public struct ArcButton: WebUI.View {
+/// `attributes` is the typed seam a render-time call site used to fill with
+/// raw attribute text: behaviors (`DismissStack`, `FocusReturn`,
+/// `Clipboard`, `DrawerToggle`) and vocabulary values (`Aria`) ride the same
+/// `[ElementAttribute]` bag the element serializes. `control` is the typed
+/// registration door — the arena resolves it against the render pass, registers
+/// the handler and folds the routing pair into this element's own open tag.
+public struct ArcButton: ArenaBackedView {
 
 	public enum ButtonType: String, Sendable {
 		case button = "button"
@@ -39,35 +40,85 @@ public struct ArcButton: WebUI.View {
 	public var tabIndex: Int? = nil
 	public var disabled: Bool = false
 	public var hidden: Bool = false
-	/// raw attributes emitted verbatim after the built ones — a leading space
-	/// included. the seam a render-time control uses to carry `controlAttributes`
-	/// output (id + event) it registered while rendering.
-	public var extraAttributes: String = ""
+	/// typed extras, in the caller's order — replaces the retired raw-string
+	/// seam. emitted after `id` and before the routing identity, the slot the
+	/// old seam occupied.
+	public var attributes: [ElementAttribute] = []
+	/// the render-time interaction this button carries (replaces
+	/// `controlAttributes` text): the arena registers it and folds its pair in.
+	public var control: ControlBinding? = nil
 
-	public func render(into buffer: inout HTMLBuffer) {
-		var attributes = ""
-		if let id { attributes += " id=\"\(htmlEscape(id))\"" }
+	let content: ViewNode
+
+	public init(
+		_ label: String,
+		id: String? = nil,
+		component: String? = nil,
+		routing: ComponentID? = nil,
+		class: ClassName,
+		type: ButtonType = .button,
+		tabIndex: Int? = nil,
+		disabled: Bool = false,
+		hidden: Bool = false,
+		attributes: [ElementAttribute] = [],
+		control: ControlBinding? = nil
+	) {
+		self.id = id
+		self.component = component
+		self.routing = routing
+		self.class = `class`
+		self.type = type
+		self.tabIndex = tabIndex
+		self.disabled = disabled
+		self.hidden = hidden
+		self.attributes = attributes
+		self.control = control
+		self.content = Text(label).viewNode
+	}
+
+	public init(
+		id: String? = nil,
+		component: String? = nil,
+		routing: ComponentID? = nil,
+		class: ClassName,
+		type: ButtonType = .button,
+		tabIndex: Int? = nil,
+		disabled: Bool = false,
+		hidden: Bool = false,
+		attributes: [ElementAttribute] = [],
+		control: ControlBinding? = nil,
+		@ElementBuilder views: () -> ViewNode
+	) {
+		self.id = id
+		self.component = component
+		self.routing = routing
+		self.class = `class`
+		self.type = type
+		self.tabIndex = tabIndex
+		self.disabled = disabled
+		self.hidden = hidden
+		self.attributes = attributes
+		self.control = control
+		self.content = views()
+	}
+
+	public var viewNode: ViewNode {
+		var bag: [ElementAttribute] = []
+		if let id { bag.append(.id(id)) }
 		// emitted before `component` so a control that supplies its own
 		// data-component-id keeps the attribute where it has always sat.
-		if !extraAttributes.isEmpty { attributes += extraAttributes }
+		bag += attributes
 		let componentId = routing.map { $0.value } ?? component
 		if let componentId, !componentId.isEmpty {
-			attributes += " data-component-id=\"\(htmlEscape(componentId))\""
+			bag.append(.data(name: "component-id", value: componentId))
 		}
 		if !self.class.value.isEmpty {
-			attributes += " class=\"\(htmlEscape(self.class.value))\""
+			bag.append(.class(self.class))
 		}
-		attributes += " type=\"\(type.rawValue)\""
-		if let tabIndex { attributes += " tabindex=\"\(tabIndex)\"" }
-		if disabled { attributes += " disabled=\"\"" }
-		if hidden { attributes += " hidden=\"\"" }
-
-		buffer.beginElement("button", attributes)
-		buffer.endOpenTag()
-		switch kind {
-		case .label: Text(label).render(into: &buffer)
-		case .views: views.render(into: &buffer)
-		}
-		buffer.endElement()
+		bag.append(.type(type.rawValue))
+		if let tabIndex { bag.append(.tabindex(tabIndex)) }
+		if disabled { bag.append(.flag(.disabled)) }
+		if hidden { bag.append(.flag(.hidden)) }
+		return Element(.button, bag, control: control) { content }.viewNode
 	}
 }

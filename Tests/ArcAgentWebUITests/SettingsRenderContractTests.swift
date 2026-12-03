@@ -7,9 +7,10 @@ import WebUICore
 // the settings group (Task 2.2): the 24 handlers register where their controls
 // are rendered in `settingsMain`'s sections instead of through
 // `wireGroup_settings`. one representative control is enough here — the theme
-// grid (`.control`) and the MoA switch (`ArcSwitch.extraAttributes`) — plus the
-// two properties every site must keep: one structural signal per dispatch and a
-// bare `wireAll` that no longer answers the id.
+// grid (`.control`) and the MoA switch (an `ArcSwitch` carrying a typed
+// `ControlBinding`) — plus the two properties every site must keep: one
+// structural signal per dispatch and a bare `wireAll` that no longer answers
+// the id.
 extension ArcWebUITestRoot {
     @Suite("settings render", .serialized)
     struct SettingsRenderContractTests {

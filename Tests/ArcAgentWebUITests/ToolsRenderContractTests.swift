@@ -7,7 +7,7 @@ import WebUICore
 
 // the tools group (Task 2.2): the tool-row boundary and the toolset toggle
 // register during the render pass instead of through `wireGroup_tools`. the
-// toggle is an `ArcSwitch`, so its pair travels through `extraAttributes`;
+// toggle is an `ArcSwitch`, so its pair travels through its typed `control`;
 // the row boundary was a bare `data-component-id` and now also emits
 // `data-event="click"` — that is the declared parity delta in `tools-panel`.
 extension ArcWebUITestRoot {
@@ -80,7 +80,7 @@ extension ArcWebUITestRoot {
             // carries `disabled` instead of a routing pair, and says why.
             #expect(Self.count(of: "data-event=\"change\"", in: html) == 4)
             #expect(Self.count(of: "data-event=\"click\"", in: html) == 3)
-            #expect(Self.count(of: " disabled=\"\"", in: html) == 1,
+            #expect(Self.count(of: " disabled aria-disabled", in: html) == 1,
                     "the row whose toolset is off must render one inert switch, not a live one")
             #expect(Self.count(of: "aria-disabled=\"true\"", in: html) == 2,
                     "that row greys itself (row + switch) rather than disappearing")

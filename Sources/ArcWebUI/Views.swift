@@ -69,8 +69,14 @@ extension AppState {
     /// The overlay's enhancer this replaces was scoped to `.msg-body table`,
     /// so only chat bodies opt in: a table in the memory panel or a skill doc
     /// stays the inert wrapper it was.
+    ///
+    /// `MarkdownRenderer.render(part:tableEnhance:)` still takes a `String`, so
+    /// this one edge composes the attribute text from the typed attribute's own
+    /// `name` and `value` — never the retired string spelling, never a
+    /// hand-written name.
     var chatTableEnhance: String {
-        TableEnhance(mode: .sortAndFilter).attributeText
+        let attribute = TableEnhance(mode: .sortAndFilter).attribute()
+        return " \(TableEnhanceAttribute.name)=\"\(htmlEscape(attribute.value))\""
     }
 
     /// Wrap markdown fragment HTML in the `.md` container class.
@@ -138,7 +144,7 @@ extension AppState {
                       id: "drawer-toggle",
                       component: nil,
                       class: .drawerToggleBtn,
-                      extraAttributes: " data-drawer-toggle=\"app\"")
+                      attributes: [.behavior(DrawerToggle(drawerID: "app"))])
                 .aria(.label("Toggle sidebar"))
                 .aria(.expanded(.no))
             Div(class: .topbarCenter) {
@@ -212,7 +218,7 @@ extension AppState {
         // the handler answers `HandlerOutcome.refresh`: the server re-renders
         // this session's page and ships the regions whose bytes moved.
         let tabID = tab.id
-        let navigation = controlAttributes(id: "nav-\(tabID)", event: .click, outcome: { _ in
+        let navigation = ControlBinding(id: ComponentID("nav-\(tabID)"), event: .click, outcome: { _ in
             await self.switchTab(tabID)
             await self.notifyTabActivated(tabID)
             return .refresh
@@ -221,7 +227,7 @@ extension AppState {
             id: "nav-\(tabID)",
             class: ClassName(active ? "icon-btn active" : "icon-btn"),
             tabIndex: active ? 0 : -1,
-            extraAttributes: navigation
+            control: navigation
         ) {
             SidebarTabIconRenderer.view(tab.icon)
         }
@@ -282,8 +288,8 @@ extension AppState {
     ///    no-webui has no "focus this dialog" behavior of its own (F3).
     /// `data-dismiss` is still the engine's Escape contract: `escape` fires the
     /// layer's first `[data-dismiss]` control, so Cancel is that control and
-    /// Delete never is. All three ride `extraAttributes` (the stored-property
-    /// seam) rather than view modifiers: `modalHTML()` sits on a render-stack
+    /// Delete never is. All three ride the button's typed `attributes` bag
+    /// rather than view modifiers: `modalHTML()` sits on a render-stack
     /// cliff, and ONE more view modifier anywhere in this function overflows it
     /// (see the row 1.4 defect).
     func modalHTML() -> some WebUI.View {
@@ -296,8 +302,7 @@ extension AppState {
                         Paragraph(req.body)
                         Div(class: .modalActions) {
                             ArcButton("Cancel", id: "modal-cancel", component: nil, class: .ghostBtn,
-                                      extraAttributes: DismissStack().attribute().attributeText
-                                          + confirmFocusReturn(req))
+                                      attributes: [.behavior(DismissStack())] + confirmFocusReturn(req))
                             ArcButton("Delete", id: "modal-confirm", component: nil, class: .dangerBtn)
                         }
                         .wire("modal")
@@ -312,17 +317,18 @@ extension AppState {
                 // document), it fires on the first AND every later open. It sits
                 // on the overlay root — a fresh element whose chain carries no
                 // other modifier, so the `modalHTML()` render-stack cliff the
-                // Cancel button's `extraAttributes` works around is untouched.
+                // Cancel button's typed bag works around is untouched.
                 .attribute(FocusInto(id: "modal-cancel").attribute())
             }
         }
     }
 
-    /// ` data-focus-return="<opener id>"` for the dialog's Cancel control, or
-    /// `""` when the armed request has no focus-return opener.
-    private func confirmFocusReturn(_ req: ConfirmRequest) -> String {
+    /// the typed `data-focus-return` contribution for the dialog's Cancel
+    /// control: the opener's return target, or nothing when the armed request
+    /// has no focus-return opener.
+    private func confirmFocusReturn(_ req: ConfirmRequest) -> [ElementAttribute] {
         let opener = confirmOpenerID(req)
-        return opener.isEmpty ? "" : FocusReturn(id: opener).attribute().attributeText
+        return opener.isEmpty ? [] : [.behavior(FocusReturn(id: opener))]
     }
 
     /// The rename dialog (A16a): one form, one round trip, no client code.
@@ -356,8 +362,8 @@ extension AppState {
                         Input(field: "rename-id", type: .hidden, value: rid)
                         Div(class: .modalActions) {
                             ArcButton("Cancel", id: "rename-cancel", component: nil, class: .ghostBtn,
-                                      extraAttributes: DismissStack().attribute().attributeText
-                                          + FocusReturn(id: "s-menu-\(enc(rid))").attribute().attributeText)
+                                      attributes: [.behavior(DismissStack()),
+                                                   .behavior(FocusReturn(id: "s-menu-\(enc(rid))"))])
                             ArcButton("Rename", id: "rename-save", component: nil, class: .primaryBtn, type: .submit)
                         }
                     }
@@ -541,8 +547,8 @@ extension AppState {
                 Div(id: "ctx-pane-overlay", class: .modalOverlay) {
                     Div(id: "ctx-pane-card", class: .ctxPaneCard) {
                         ArcButton(id: "ctx-pane-close", component: nil, class: ClassName(.ghostBtn, .ctxPaneClose),
-                                  extraAttributes: DismissStack().attribute().attributeText
-                                      + FocusReturn(id: "ctx-chip-summary").attribute().attributeText) {
+                                  attributes: [.behavior(DismissStack()),
+                                               .behavior(FocusReturn(id: "ctx-chip-summary"))]) {
                             WebUIIcon(.x, size: .small)
                         }
                         Heading("Context breakdown", level: .h3)
@@ -763,7 +769,7 @@ extension AppState {
             }
             if !todos && !showArchived && clearableDrafts > 0 {
                 ArcButton(id: "chat-clear-empty", component: "chat-clear-empty", class: .archLink,
-                          extraAttributes: FocusReturn(id: "modal-overlay").attribute().attributeText) {
+                          attributes: [.behavior(FocusReturn(id: "modal-overlay"))]) {
                     Span(class: "arch-ico") { WebUIIcon(.trash, size: .small) }
                     Span { Text(" Clear \(clearableDrafts) empty chat\(clearableDrafts == 1 ? "" : "s")") }
                 }
@@ -1095,7 +1101,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                         Div(class: .chatMenu) {
                             Div(class: "chat-menu-items") {
                                 ArcButton("Copy conversation link", id: "sm-copy-\(encID)", class: "",
-                                          extraAttributes: Clipboard(text: shareURL(s.id)).attribute().attributeText)
+                                          attributes: [.behavior(Clipboard(text: shareURL(s.id)))])
                                     .data("sid", s.id)
                                 ArcButton("Rename conversation", id: "sm-rename-\(encID)", class: "")
                                     .data("sid", s.id)
@@ -1114,7 +1120,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                                 ArcButton("Duplicate conversation", id: "sm-dup-\(encID)", class: "")
                                     .data("sid", s.id)
                                 ArcButton("Delete conversation", id: "sm-del-\(encID)", class: .danger,
-                                          extraAttributes: FocusReturn(id: "modal-overlay").attribute().attributeText)
+                                          attributes: [.behavior(FocusReturn(id: "modal-overlay"))])
                                     .data("sid", s.id)
                             }
                             .flag(.hidden, when: showCategories)
@@ -1370,7 +1376,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                                 ArcSwitch(id: "ts-\(encTS)", on: !disabled,
                                           value: "ts-\(encTS)",
                                           ariaLabel: "Enable \(toolset) tools",
-                                          extraAttributes: controlAttributes(id: "tools-toggle", event: .change, outcome: { event in
+                                          control: ControlBinding(id: ComponentID("tools-toggle"), event: .change, outcome: { event in
                                               let tid = event.string("targetId") ?? event.string("value") ?? ""
                                               guard tid.hasPrefix("ts-") else { return .fragments([]) }
                                               let ts = dec(String(tid.dropFirst("ts-".count))) ?? ""
@@ -1430,9 +1436,12 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                                               ariaLabel: disabled
                                                   ? "\(t.name) is off with its toolset"
                                                   : "Enable \(t.name)",
-                                              extraAttributes: disabled
-                                                  ? " disabled=\"\" aria-disabled=\"true\""
-                                                  : controlAttributes(id: "tool-toggle", event: .change, outcome: { event in
+                                              attributes: disabled
+                                                  ? [.flag(.disabled), .aria([.disabled(true)])]
+                                                  : [],
+                                              control: disabled
+                                                  ? nil
+                                                  : ControlBinding(id: ComponentID("tool-toggle"), event: .change, outcome: { event in
                                                       let tid = event.string("targetId") ?? event.string("value") ?? ""
                                                       guard tid.hasPrefix("tl-toggle-") else { return .fragments([]) }
                                                       let name = dec(String(tid.dropFirst("tl-toggle-".count))) ?? ""
@@ -1497,7 +1506,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                             // cannot be removed, and the absence is the contract.
                             if !isMain {
                                 ArcButton(id: "ws-del-\(encWS)", class: ClassName(.iconMini, .danger), type: .button,
-                                          extraAttributes: FocusReturn(id: "modal-overlay").attribute().attributeText) {
+                                          attributes: [.behavior(FocusReturn(id: "modal-overlay"))]) {
                                     WebUIIcon(.x, size: .small)
                                 }
                                 .title("Delete")
@@ -2061,7 +2070,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     Span { Text(summary) }
                     TwSpacer {}
                     ArcButton(id: nil, component: nil, class: .twCopy, tabIndex: -1,
-                              extraAttributes: Clipboard(text: worklogCopyText(m)).attribute().attributeText) {
+                              attributes: [.behavior(Clipboard(text: worklogCopyText(m)))]) {
                         WebUIIcon(.copy, size: .small)
                     }
                     .title("Copy this activity")
@@ -3102,7 +3111,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                             // `data-focus-on-appear` (the bind pass, which runs
                             // before the restore) takes the caret there instead.
                             ArcButton(id: "att-del-\(enc(path))", component: nil, class: .chipX,
-                                      extraAttributes: FocusReturn().attribute().attributeText) {
+                                      attributes: [.behavior(FocusReturn())]) {
                                 WebUIIcon(.x, size: .small)
                             }
                         }
@@ -3226,14 +3235,14 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
     }
 
     private func ddTrigger(id: String, icon: IconName, iconSize: IconSize = .small,
-                           label: String, title: String, wiring: String = "") -> some WebUI.View {
+                           label: String, title: String, control: ControlBinding? = nil) -> some WebUI.View {
         // the full label rides the DOM — the chip's CSS ellipsis handles
         // overflow and `title` carries the whole name, so a clipped chip stays
         // hover-readable (the old server-side truncation lost the tail of the
         // name permanently, mid-word).
         let tip = label.isEmpty ? title : "\(title) — \(label)"
-        return ArcButton(id: id, component: wiring.isEmpty ? id : nil, class: .ddTrigger,
-                         extraAttributes: wiring) {
+        return ArcButton(id: id, component: control == nil ? id : nil, class: .ddTrigger,
+                         control: control) {
             WebUIIcon(icon, size: iconSize)
             DdTriggerLabel { Text(label) }
             WebUIIcon(.chevronDown, size: .small)
@@ -3289,7 +3298,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
         return Dd {
             WebUIDropdown(isOpen: mainModelPickerOpen) {
                 ddTrigger(id: "mainmc-toggle", icon: .zap, label: label, title: "Main model",
-                          wiring: controlAttributes(id: "mainmc-toggle", event: .click, outcome: { _ in
+                          control: ControlBinding(id: ComponentID("mainmc-toggle"), event: .click, outcome: { _ in
                               await self.setMainModelPickerOpen(!(await self.mainModelPickerOpen))
                               return .refresh
                           }))
@@ -3552,7 +3561,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                                 }
                                 .title("Edit skill")
                                 ArcButton(id: "sk-delete", component: "skill-delete", class: ClassName(.iconMini, .danger), type: .button,
-                                          extraAttributes: FocusReturn(id: "modal-overlay").attribute().attributeText) {
+                                          attributes: [.behavior(FocusReturn(id: "modal-overlay"))]) {
                                     WebUIIcon(.trash, size: .small)
                                 }
                                 .title("Delete skill")
@@ -3773,7 +3782,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                                 .title("Select profile for this chat")
                                 if !isDefault {
                                     ArcButton(id: "pr-del-\(encName)", class: ClassName(.iconMini, .danger), type: .button,
-                                              extraAttributes: FocusReturn(id: "modal-overlay").attribute().attributeText) {
+                                              attributes: [.behavior(FocusReturn(id: "modal-overlay"))]) {
                                         WebUIIcon(.trash, size: .medium)
                                     }
                                     .title("Delete profile")
@@ -4274,7 +4283,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                 Div(class: ClassName(.rowActions, .rowActionsInline)) {
                     ArcSwitch(id: "tool-policy-enabled", on: policy.enabled, value: "tool-policy-enabled",
                               ariaLabel: "Enforce the tool policy",
-                              extraAttributes: controlAttributes(id: "tool-policy-enabled", event: .change, outcome: { event in
+                              control: ControlBinding(id: ComponentID("tool-policy-enabled"), event: .change, outcome: { event in
                                   await self.setToolPolicyEnabled(event.checked == true)
                                   return .refresh
                               }))
@@ -4326,7 +4335,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                         Small("New rules are appended at the END of the list: the last matching rule decides, so the end is the strongest position.")
                     }
                     ArcButton("Add rule", id: "tp-add", class: "btn", type: .button,
-                              extraAttributes: controlAttributes(id: "tp-add", event: .click, outcome: { _ in
+                              control: ControlBinding(id: ComponentID("tp-add"), event: .click, outcome: { _ in
                                   await self.openToolPolicyEditor(.adding)
                                   return .refresh
                               }))
@@ -4352,12 +4361,12 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     Div(class: ClassName(.rowActions, .rowActionsInline)) {
                         Text("Remove rule \(index + 1)?")
                         ArcButton("Keep", id: "tp-keep-\(index)", class: .ghostBtn, type: .button,
-                                  extraAttributes: controlAttributes(id: "tp-keep-\(index)", event: .click, outcome: { _ in
+                                  control: ControlBinding(id: ComponentID("tp-keep-\(index)"), event: .click, outcome: { _ in
                                       await self.disarmToolPolicyRuleRemoval()
                                       return .refresh
                                   }))
                         ArcButton("Remove", id: "tp-del-confirm-\(index)", class: ClassName(.dangerBtn, .btnSm), type: .button,
-                                  extraAttributes: controlAttributes(id: "tp-del-confirm-\(index)", event: .click, outcome: { _ in
+                                  control: ControlBinding(id: ComponentID("tp-del-confirm-\(index)"), event: .click, outcome: { _ in
                                       if await self.removeToolPolicyRule(at: index) {
                                           _ = await self.hint("Rule \(index + 1) removed.")
                                       }
@@ -4368,10 +4377,12 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     Div(class: ClassName(.rowActions, .rowActionsInline)) {
                         ArcButton(id: "tp-up-\(index)", class: .iconMini, type: .button,
                                   disabled: index == 0,
-                                  extraAttributes: " aria-label=\"Move rule \(index + 1) up\"" + (index == 0 ? "" : controlAttributes(id: "tp-up-\(index)", event: .click, outcome: { _ in
+                                  attributes: [.aria([.label("Move rule \(index + 1) up")])],
+                                  control: index == 0 ? nil
+                                      : ControlBinding(id: ComponentID("tp-up-\(index)"), event: .click, outcome: { _ in
                                       await self.moveToolPolicyRuleUp(index)
                                       return .refresh
-                                  }))) {
+                                  })) {
                             WebUIIcon(.arrowUp, size: .small)
                         }
                         .title(index == 0
@@ -4379,22 +4390,25 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                                : "Move up: earlier means weaker, because the last match wins")
                         ArcButton(id: "tp-down-\(index)", class: .iconMini, type: .button,
                                   disabled: index == count - 1,
-                                  extraAttributes: " aria-label=\"Move rule \(index + 1) down\"" + (index == count - 1 ? "" : controlAttributes(id: "tp-down-\(index)", event: .click, outcome: { _ in
+                                  attributes: [.aria([.label("Move rule \(index + 1) down")])],
+                                  control: index == count - 1 ? nil
+                                      : ControlBinding(id: ComponentID("tp-down-\(index)"), event: .click, outcome: { _ in
                                       await self.moveToolPolicyRuleDown(index)
                                       return .refresh
-                                  }))) {
+                                  })) {
                             WebUIIcon(.arrowDown, size: .small)
                         }
                         .title(index == count - 1
                                ? "Already last — it has the final say"
                                : "Move down: later means stronger, because the last match wins")
                         ArcButton("Edit", id: "tp-edit-\(index)", class: "btn", type: .button,
-                                  extraAttributes: controlAttributes(id: "tp-edit-\(index)", event: .click, outcome: { _ in
+                                  control: ControlBinding(id: ComponentID("tp-edit-\(index)"), event: .click, outcome: { _ in
                                       await self.openToolPolicyEditor(.editing(index))
                                       return .refresh
                                   }))
                         ArcButton(id: "tp-del-\(index)", class: ClassName(.iconMini, .danger), type: .button,
-                                  extraAttributes: " aria-label=\"Remove rule \(index + 1)\"" + controlAttributes(id: "tp-del-\(index)", event: .click, outcome: { _ in
+                                  attributes: [.aria([.label("Remove rule \(index + 1)")])],
+                                  control: ControlBinding(id: ComponentID("tp-del-\(index)"), event: .click, outcome: { _ in
                                       await self.armToolPolicyRuleRemoval(at: index)
                                       return .refresh
                                   })) {
@@ -4467,7 +4481,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
             RowActionsMain {
                 ArcButton("Save rule", class: .primaryBtn, type: .submit)
                 ArcButton("Cancel", id: "tp-cancel", class: .ghostBtn, type: .button,
-                          extraAttributes: controlAttributes(id: "tp-cancel", event: .click, outcome: { _ in
+                          control: ControlBinding(id: ComponentID("tp-cancel"), event: .click, outcome: { _ in
                               await self.openToolPolicyEditor(nil)
                               return .refresh
                           }))
@@ -4564,7 +4578,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     ArcButton("Test", id: "mcp-test-\(enc(name))", class: "btn")
                     ArcButton("Edit", id: "mcp-edit-\(enc(name))", class: "btn")
                     ArcButton(id: "mcp-del-\(enc(name))", class: ClassName(.iconMini, .danger),
-                              extraAttributes: FocusReturn(id: "modal-overlay").attribute().attributeText) {
+                              attributes: [.behavior(FocusReturn(id: "modal-overlay"))]) {
                         WebUIIcon(.x, size: .small)
                     }
                     .title("Delete")
@@ -5029,7 +5043,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                                 ddTrigger(id: "storage-pick-toggle", icon: .database,
                                           label: mediumLabel(effectiveMedium),
                                           title: "Storage medium in use",
-                                          wiring: controlAttributes(id: "storage-pick-toggle", event: .click, outcome: { _ in
+                                          control: ControlBinding(id: ComponentID("storage-pick-toggle"), event: .click, outcome: { _ in
                                               let next = !(await self.storagePickOpen)
                                               await self.setStoragePickOpen(next)
                                               return .refresh
@@ -5113,7 +5127,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                         ArcButton("Save and Connect", id: "storage-connect",
                                   class: .primaryBtn,
                                   disabled: !canConnect,
-                                  extraAttributes: controlAttributes(id: "storage-connect", event: .click, outcome: { _ in
+                                  control: ControlBinding(id: ComponentID("storage-connect"), event: .click, outcome: { _ in
                                       let ok = await self.connectStagedStorage()
                                       if !ok {
                                           _ = await self.hint("Pick a different storage medium first — Save and Connect needs a change.")
@@ -5188,7 +5202,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     }
                 } control: {
                     ArcSwitch(id: "set-moa", on: arcConfig.moa.enabled,
-                              extraAttributes: controlAttributes(id: "set-moa", event: .change, outcome: { event in
+                              control: ControlBinding(id: ComponentID("set-moa"), event: .change, outcome: { event in
                                   let on = event.checked == true
                                   await self.setMoaEnabled(on)
                                   _ = await self.hint(on
@@ -5472,7 +5486,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     Small("Adds a floating button to the chat view that lists your sent messages; clicking one jumps to it.")
                 } control: {
                     ArcSwitch(id: "set-showoutline", on: settings.showConversationOutline,
-                              extraAttributes: controlAttributes(id: "set-showoutline", event: .change, outcome: { event in
+                              control: ControlBinding(id: ComponentID("set-showoutline"), event: .change, outcome: { event in
                                   await self.setShowConversationOutline(event.checked == true)
                                   return .refresh
                               }))
@@ -5569,7 +5583,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     }
                 } control: {
                     ArcSwitch(id: "set-showtokens", on: settings.showTokenUsage,
-                              extraAttributes: controlAttributes(id: "set-showtokens", event: .change, outcome: { event in
+                              control: ControlBinding(id: ComponentID("set-showtokens"), event: .change, outcome: { event in
                                   await self.setShowTokenUsage(event.checked == true)
                                   return .refresh
                               }))
@@ -5579,7 +5593,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     Small("Displays tokens per second in assistant message headers while streaming and after a response completes. Off by default.")
                 } control: {
                     ArcSwitch(id: "set-showtps", on: settings.showTps,
-                              extraAttributes: controlAttributes(id: "set-showtps", event: .change, outcome: { event in
+                              control: ControlBinding(id: ComponentID("set-showtps"), event: .change, outcome: { event in
                                   await self.setShowTps(event.checked == true)
                                   return .refresh
                               }))
@@ -5898,7 +5912,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                                 WebUIDropdown(isOpen: auxConfigPickerOpen) {
                                     ArcButton(id: "auxmc-toggle-\(task.key)",
                                               class: .ddTrigger,
-                                              extraAttributes: controlAttributes(id: "auxmc-toggle", event: .click, outcome: { _ in
+                                              control: ControlBinding(id: ComponentID("auxmc-toggle"), event: .click, outcome: { _ in
                                                   await self.setAuxConfigPickerOpen(!(await self.auxConfigPickerOpen))
                                                   return .refresh
                                               })) {
@@ -6061,7 +6075,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     }
                 } control: {
                     ArcSwitch(id: "set-smart-approval", on: arcConfig.security.approvalMode == ApprovalMode.smart.rawValue,
-                              extraAttributes: controlAttributes(id: "set-smart-approval", event: .change, outcome: { event in
+                              control: ControlBinding(id: ComponentID("set-smart-approval"), event: .change, outcome: { event in
                                   // the switch is a view of `security.approvalMode`: on = smart, off =
                                   // manual. `off` (YOLO) renders as off too; flipping it on is an
                                   // explicit request for the smart gate.
@@ -6078,7 +6092,7 @@ func sessionRow(_ s: Session, todos: Bool = false, openMenu: String? = nil,
                     }
                 } control: {
                     ArcSwitch(id: "set-smart-pickapath", on: settings.smartPickAPath,
-                              extraAttributes: controlAttributes(id: "set-smart-pickapath", event: .change, outcome: { event in
+                              control: ControlBinding(id: ComponentID("set-smart-pickapath"), event: .change, outcome: { event in
                                   await self.setSmartPickAPath(event.checked == true)
                                   return .refresh
                               }))
@@ -6671,11 +6685,11 @@ extension AppState {
             PanelHead {
                 PanelTitle { Text("Logs") }
                 // the clear control registers in this render pass: id and handler
-                // travel with the button through `ArcButton.extraAttributes`.
+                // travel with the button through its typed `control` binding.
                 ArcButton(
                     id: "log-clear",
                     class: .iconMini,
-                    extraAttributes: controlAttributes(id: "log-clear", event: .click, outcome: { _ in
+                    control: ControlBinding(id: ComponentID("log-clear"), event: .click, outcome: { _ in
                         LogCollector.shared.clear()
                         return .refresh
                     })
@@ -6964,7 +6978,7 @@ extension AppState {
                             // and owns the "Copied" toast.
                             if let content {
                                 ArcButton(id: "ws-preview-copy", component: nil, class: .iconMini,
-                                          extraAttributes: Clipboard(text: content).attribute().attributeText) {
+                                          attributes: [.behavior(Clipboard(text: content))]) {
                                     WebUIIcon(.copy, size: .small)
                                 }
                                 .title("Copy content")

@@ -133,11 +133,10 @@ extension WebUI.View {
     /// attach an `AttributeRepresentable` value (a behavior's attribute, e.g.
     /// `UploadDestination`) to this element.
     ///
-    /// the vocabulary owns the name *and* the spelling: `attributeText` escapes
-    /// the value and emits the bare form for an empty one, so a call site never
-    /// writes a `data-` literal (the attribute census fails on those) and an
-    /// empty value cannot become the second spelling `name=""`. this is the same
-    /// text the framework's own components splice into a tag.
+    /// the vocabulary owns the name *and* the spelling: the typed attribute
+    /// escapes the value and emits the bare form for an empty one, so a call
+    /// site never writes a `data-` literal (the attribute census fails on
+    /// those) and an empty value cannot become the second spelling `name=""`.
     consuming func attribute<A: AttributeRepresentable>(_ value: A) -> ViewNode {
         attributes([.attribute(value)])
     }
