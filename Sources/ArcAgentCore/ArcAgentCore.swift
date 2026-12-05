@@ -90,7 +90,7 @@ public enum ArcAgentCore {
         try registry.register(WebExtractTool.entry)
         try registry.register(MemoryTool.entry(context: context, memory: memory))
         try registry.register(SessionSearchTool.entry(store: dependencies.sessionStore))
-        try registry.register(TodoTool.entry(store: dependencies.todoStore))
+        try registry.register(TodoTool.entry(stores: dependencies.todoStores))
         try registry.register(SkillViewTool.entry)
         try registry.register(SkillManageTool.entry)
         try registry.register(SkillsListTool.entry)

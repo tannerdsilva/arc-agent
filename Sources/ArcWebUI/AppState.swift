@@ -1394,6 +1394,15 @@ actor AppState {
 
     var registry: MutableToolRegistry
 
+    /// The dependency slots **this surface's** tools read.
+    ///
+    /// Owned by ``AppState``, not by a per-turn agent: the UI serves every chat
+    /// through one registry, and its `todo` map holds each chat's list. A
+    /// rebuild (`refreshPlugins()`, a plugin toggle) reuses this bundle, so a
+    /// rescan cannot clear the chats' lists; a per-turn `ArcAgent` adopts it and
+    /// fills only what is still empty.
+    let toolDependencies = ToolDependencies()
+
     /// Third-party sidebar tab plugins registered at startup, in order.
     let sidebarPlugins: [any SidebarTabPlugin]
     /// All third-party tabs keyed by id (validated at init; invalid ones
@@ -1890,7 +1899,11 @@ actor AppState {
             kanban: board,
             delivery: delivery,
             cron: cronStore,
-            cronHistory: cronHistory
+            cronHistory: cronHistory,
+            // the surface's own slots: this map holds every chat's todo list
+            // for the life of the process, and a per-turn agent fills only
+            // what is still empty.
+            dependencies: toolDependencies
         ))
         let grouped = Dictionary(grouping: self.registry.allTools.map { $0.tool }, by: { $0.toolsetName })
         self.toolsets = grouped.keys.sorted().map { ($0, grouped[$0] ?? []) }
@@ -3768,6 +3781,10 @@ actor AppState {
             // "there is no cron tool here" and reaches for the terminal).
             cron: cronStore,
             cronHistory: cronHistory,
+            // The surface's slots, reused across every rebuild: a plugin
+            // rescan must not clear the chats' todo lists (or the delivery
+            // path it re-binds below).
+            dependencies: toolDependencies,
             enabledPlugins: arcConfig.plugins.enabled.map { Set($0) }
         )
     }

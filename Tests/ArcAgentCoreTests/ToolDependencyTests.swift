@@ -48,36 +48,43 @@ extension ArcCoreTestRoot {
         /// The defect, at the level a second agent in the same process sees it:
         /// surface A's `todo` tool must keep acting on A's list after surface B
         /// is wired with its own.
-        @Test("two agents do not share tool state")
+        @Test("two surfaces do not share tool state")
         func twoAgentsDoNotShareToolState() async throws {
-            let storeA = TodoStore()
-            let storeB = TodoStore()
+            let storesA = TodoStoreRegistry()
+            let storesB = TodoStoreRegistry()
 
-            // Two surfaces, each wired with its own store — the shape an agent
+            // Two surfaces, each wired with its own map — the shape an agent
             // uses: the registry exists first, the resource is bound after.
             let depsA = ToolDependencies()
-            depsA.todoStore.set(storeA)
+            depsA.todoStores.set(storesA)
             let surfaceA = try ArcAgentCore.testRegistry(dependencies: depsA)
             let depsB = ToolDependencies()
-            depsB.todoStore.set(storeB)
+            depsB.todoStores.set(storesB)
             let surfaceB = try ArcAgentCore.testRegistry(dependencies: depsB)
 
-            // A writes through its own tool.
-            _ = try await tool(surfaceA, "todo").handler([
-                "todos": [["id": "a1", "content": "A only", "status": "pending"]],
-                "merge": false,
-            ])
+            // A writes through its own tool, in session "s".
+            _ = try await SkillContext.$sessionID.withValue("s") {
+                try await tool(surfaceA, "todo").handler([
+                    "todos": [["id": "a1", "content": "A only", "status": "pending"]],
+                    "merge": false,
+                ])
+            }
 
-            // B's list is B's: it never sees A's item.
-            let readB = try await tool(surfaceB, "todo").handler([:])
+            // B's list is B's: it never sees A's item — even for the same
+            // session id, because the maps themselves are separate.
+            let readB = try await SkillContext.$sessionID.withValue("s") {
+                try await tool(surfaceB, "todo").handler([:])
+            }
             #expect(!readB.contains("A only"), "surface B observed surface A's todo list: \(readB)")
 
             // And A's tool still acts on A's store — this is the assertion the
             // process global breaks, because wiring B re-pointed A's tool too.
-            let readA = try await tool(surfaceA, "todo").handler([:])
+            let readA = try await SkillContext.$sessionID.withValue("s") {
+                try await tool(surfaceA, "todo").handler([:])
+            }
             #expect(readA.contains("A only"), "surface A lost its own todo list: \(readA)")
-            #expect(await storeA.read().count == 1)
-            #expect(await storeB.read().isEmpty)
+            #expect(await storesA.store(for: "s").read().count == 1)
+            #expect(await storesB.store(for: "s").read().isEmpty)
         }
 
         /// The same shape for kanban, at the layer the unified `kanban` tool
@@ -98,9 +105,9 @@ extension ArcCoreTestRoot {
         }
 
         /// The other half of the invariant: a *real* agent fills the slots its
-        /// surface reads, with resources it owns. Two agents therefore end up
-        /// with two different todo stores, and a call through A's tool mutates
-        /// A's store — never B's.
+        /// surface reads, with resources it owns. Two independent surfaces
+        /// therefore end up with two different maps, and a call through A's
+        /// tool mutates A's store — never B's.
         @Test("each agent fills the slots its own surface reads")
         func agentFillsItsOwnSlots() async throws {
             func makeAgent() throws -> (ToolDependencies, CompileTimeToolRegistry, ArcAgent) {
@@ -122,22 +129,68 @@ extension ArcCoreTestRoot {
             let (depsA, surfaceA, _) = try makeAgent()
             let (depsB, surfaceB, _) = try makeAgent()
 
-            let storeA = try #require(depsA.todoStore.get(), "agent A never filled its todo slot")
-            let storeB = try #require(depsB.todoStore.get(), "agent B never filled its todo slot")
-            #expect(storeA !== storeB, "two agents shared one todo store")
+            let storesA = try #require(depsA.todoStores.get(), "agent A never filled its todo slot")
+            let storesB = try #require(depsB.todoStores.get(), "agent B never filled its todo slot")
+            #expect(storesA !== storesB, "two agents shared one todo map")
             #expect(depsA.delegationManager.get() != nil)
             #expect(depsB.delegationManager.get() != nil)
             #expect(depsA.delegationManager.get() !== depsB.delegationManager.get())
 
-            _ = try await tool(surfaceA, "todo").handler([
-                "todos": [["id": "a1", "content": "A only", "status": "pending"]],
-                "merge": false,
-            ])
-            #expect(await storeA.read().count == 1, "A's tool wrote outside A's store")
-            #expect(await storeB.read().isEmpty, "A's tool wrote into B's store")
+            _ = try await SkillContext.$sessionID.withValue("s") {
+                try await tool(surfaceA, "todo").handler([
+                    "todos": [["id": "a1", "content": "A only", "status": "pending"]],
+                    "merge": false,
+                ])
+            }
+            let aStore = await storesA.store(for: "s")
+            let bStore = await storesB.store(for: "s")
+            #expect(await aStore.read().count == 1, "A's tool wrote outside A's map")
+            #expect(await bStore.read().isEmpty, "A's tool wrote into B's map")
 
-            let readB = try await tool(surfaceB, "todo").handler([:])
+            let readB = try await SkillContext.$sessionID.withValue("s") {
+                try await tool(surfaceB, "todo").handler([:])
+            }
             #expect(!readB.contains("A only"))
+        }
+
+        /// A surface that outlives the agent minted over it keeps its map: the
+        /// per-turn agent must fill an *empty* slot, never replace a populated
+        /// one. This is the web UI's shape — one registry, an agent per turn.
+        @Test("a per-turn agent does not replace the surface's todo map")
+        func surfaceMapSurvivesAgentRebuild() async throws {
+            let deps = ToolDependencies()
+            let surface = try ArcAgentCore.testRegistry(dependencies: deps)
+            func mint() -> ArcAgent {
+                ArcAgent(config: ArcAgent.Configuration(
+                    model: "test-model",
+                    provider: "openai",
+                    baseURL: URL(string: "https://api.openai.com/v1")!,
+                    apiKey: "sk-test",
+                    registry: surface,
+                    sessionStore: VolatileSessionStore(),
+                    memoryProvider: nil,
+                    persistSessions: false
+                ))
+            }
+
+            _ = mint()
+            let first = try #require(deps.todoStores.get())
+            _ = try await SkillContext.$sessionID.withValue("s") {
+                try await tool(surface, "todo").handler([
+                    "todos": [["id": "a1", "content": "kept", "status": "pending"]],
+                    "merge": false,
+                ])
+            }
+
+            // the next turn's agent adopts the same surface.
+            _ = mint()
+            let second = try #require(deps.todoStores.get())
+            #expect(first === second, "a per-turn agent replaced the surface's todo map")
+
+            let reread = try await SkillContext.$sessionID.withValue("s") {
+                try await tool(surface, "todo").handler([:])
+            }
+            #expect(reread.contains("kept"), "the chat's list died with the turn's agent: \(reread)")
         }
     }
 }

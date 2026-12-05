@@ -573,6 +573,9 @@ extension AppState {
         settings.bookmarkedSessions.removeAll { $0 == id }
         settings.todos.removeValue(forKey: id)
         settings.composerDrafts.removeValue(forKey: id)
+        // The agent-facing list is keyed by session too: drop it, or a later
+        // session id that happens to match would inherit a dead chat's tasks.
+        await toolDependencies.todoStores.get()?.removeSession(id)
         saveSettings()
         await reloadSessions()
         if activeSessionID == nil,

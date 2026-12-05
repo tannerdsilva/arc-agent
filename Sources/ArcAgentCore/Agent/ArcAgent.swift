@@ -435,9 +435,15 @@ public actor ArcAgent: Service {
     /// Changed paths observed from terminal-tool evidence during the current
     /// turn (feeds the verify-on-stop nudge).
     private var turnChangedPaths: [String] = []
-    /// Session-scoped todo list (reference `todo_tool.py`). One per agent
-    /// instance — re-injected after context compression.
-    private let todoStore = TodoStore()
+    /// The session-keyed todo map this agent's surface serves (reference
+    /// `todo_tool.py`).
+    ///
+    /// Not one store per agent: a surface can serve many chats, and a per-turn
+    /// agent is minted fresh every turn. The map therefore belongs to the
+    /// surface, and this reference exists only for a surface that supplied no
+    /// slot of its own (see ``wireToolDependencies()``). The tool resolves the
+    /// calling session's store from it at call time.
+    private let todoStores = TodoStoreRegistry()
     /// Clarify presenter for this agent's turns (bound to ``ClarifyTool/presenter``
     /// TaskLocal during the turn via ``withSkillContext``).
     private var clarifyPresenter: ClarifyTool.Presenter? = nil
@@ -595,8 +601,21 @@ public actor ArcAgent: Service {
     /// `SessionSearchTool.store = config.sessionStore`: the same late binding,
     /// moved from a process global to this agent's slots. Called from `init`,
     /// so a tool can never observe an empty slot this agent owns.
+    ///
+    /// **The todo slot is filled only when empty.** A surface may serve many
+    /// chats and outlive every agent minted over it (the web UI builds one
+    /// registry and mints an agent per turn); its `TodoStoreRegistry` holds
+    /// each chat's list, and overwriting it here would hand this agent's fresh
+    /// empty map to every chat. A surface that supplied its own map keeps it —
+    /// that is the whole point of the slot being the surface's, not the
+    /// agent's.
     private nonisolated func wireToolDependencies() {
-        toolDependencies.todoStore.set(todoStore)
+        // fill only an empty slot: a surface that serves many chats owns one
+        // session-keyed map for its life, and the per-turn agent minted over it
+        // must never replace it (or every other chat loses its list).
+        if toolDependencies.todoStores.get() == nil {
+            toolDependencies.todoStores.set(todoStores)
+        }
         toolDependencies.sessionStore.set(config.sessionStore)
         toolDependencies.delegationManager.set(delegationManager)
         // `tool_search` must search the surface the agent actually dispatches

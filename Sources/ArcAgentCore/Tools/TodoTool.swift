@@ -10,6 +10,10 @@ import Foundation
 ///
 /// An actor (First Law): tool handlers run concurrently under the parallel
 /// batch executor, so list mutation must be serialized.
+///
+/// One store holds one session's list. The map from session to store lives in
+/// ``TodoStoreRegistry`` — a surface serves many chats, so a single store
+/// cannot be the surface's answer.
 public actor TodoStore {
 
     public static let maxContentChars = 4_000
@@ -150,19 +154,27 @@ public struct TodoItem: Sendable, Codable, Equatable {
 /// the schema description (static, cache-friendly), exactly like reference.
 enum TodoTool {
 
-    /// Scratch list used when no store has been bound (a surface with no
+    /// Scratch map used when no registry has been bound (a surface with no
     /// agent behind it, e.g. `arc tools` listing, never dispatches a handler).
-    /// Never reached by an agent-built surface: ``ArcAgent`` fills its own
-    /// slot, and that slot is per agent — there is no shared pointer left to
-    /// overwrite.
-    static let fallbackStore = TodoStore()
-
-    /// The tool, bound to the slot `store` names.
     ///
-    /// The slot is the per-agent replacement for the `TodoTool.store` process
-    /// global (GROUNDZERO slice 6): the registry captures the slot, the agent
-    /// that owns the session's list fills it.
-    static func entry(store: ToolDependency<TodoStore> = ToolDependency()) -> ToolEntry {
+    /// The fallback is keyed by session too, so even this path cannot collapse
+    /// two chats into one list.
+    static let fallbackStores = TodoStoreRegistry()
+
+    /// The tool, bound to the slot `stores` names.
+    ///
+    /// The slot is the per-surface replacement for the old single
+    /// `ToolDependency<TodoStore>`: a surface (the web UI's shared registry,
+    /// the daemon's per-session one, the CLI's) owns the map, so the list
+    /// outlives the per-turn `ArcAgent` that dispatches through it.
+    ///
+    /// The store is resolved **inside the handler**, from
+    /// ``SkillContext/sessionID`` — the identity the turn engine binds around
+    /// every tool dispatch. Resolving at call time (rather than capturing one
+    /// store at build time) is what makes one surface serve many chats
+    /// correctly: the calling session names its own list, so no agent can
+    /// claim another chat's.
+    static func entry(stores: ToolDependency<TodoStoreRegistry> = ToolDependency()) -> ToolEntry {
         ToolEntry(
             name: "todo",
             toolset: .todo,
@@ -203,7 +215,11 @@ enum TodoTool {
                 required: []
             ),
             handler: { args in
-                let store = store.get() ?? Self.fallbackStore
+                // the calling session names its own list. an unbound dispatch
+                // (no turn in flight) lands on the empty key, which is a real
+                // session id in this map — never someone else's chat.
+                let sessionID = SkillContext.sessionID ?? ""
+                let store = await (stores.get() ?? Self.fallbackStores).store(for: sessionID)
                 var incoming: [TodoItem] = []
                 if let raw = args["todos"] {
                     // LLM sometimes sends todos as a JSON string instead of a list.

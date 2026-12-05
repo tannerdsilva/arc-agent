@@ -617,6 +617,11 @@ public struct MutableToolRegistry: ToolRegistry {
         cron: (any CronStore)? = nil,
         cronHistory: (any CronRunHistory)? = nil,
         cardDispatch: ToolDependency<@Sendable (String) async throws -> String>? = nil,
+        // The caller's dependency slots. A surface that outlives the agents
+        // minted over it (the web UI's shared registry, rebuilt on every plugin
+        // toggle) passes its own bundle here so the rebuild reuses one
+        // session-keyed todo map instead of starting an empty one.
+        dependencies: ToolDependencies = ToolDependencies(),
         pluginRegistry: PluginRegistry? = nil,
         enabledPlugins: Set<String>? = nil,
         sources: [any ToolSource] = []
@@ -631,6 +636,7 @@ public struct MutableToolRegistry: ToolRegistry {
             kanban: kanban,
             cron: cron,
             cronHistory: cronHistory,
+            dependencies: dependencies,
             cardDispatch: cardDispatch
         )
         var registry = MutableToolRegistry(builtIn: builtIn)

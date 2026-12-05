@@ -23,9 +23,9 @@ import Synchronization
 /// compiler checks the guarantee instead of the reader.
 ///
 /// ```swift
-/// let store = ToolDependency<TodoStore>()   // registry captures this
-/// store.set(TodoStore())                    // agent fills it later
-/// store.get()                               // tool body reads it
+/// let stores = ToolDependency<TodoStoreRegistry>()   // registry captures this
+/// stores.set(TodoStoreRegistry())                    // owner fills it later
+/// stores.get()                                       // tool body reads it
 /// ```
 public final class ToolDependency<Value: Sendable>: Sendable {
 
@@ -65,12 +65,22 @@ public final class ToolDependency<Value: Sendable>: Sendable {
 /// A caller that owns a resource before building the surface (the daemon's
 /// delivery manager, a test with a fixture board) fills the slot on the bundle
 /// it passes in; a caller that creates the resource afterwards (the agent's
-/// own ``TodoStore`` and ``DelegationManager``) lets ``ArcAgent`` fill it.
+/// own ``TodoStoreRegistry`` and ``DelegationManager``) lets ``ArcAgent`` fill
+/// it.
+///
+/// The todo slot is filled only when it is empty: a surface that serves many
+/// chats owns one map for its life, and a per-turn agent adopting the surface
+/// must not replace it.
 public struct ToolDependencies: Sendable {
 
-    /// The session-scoped todo list `todo` reads and writes. Filled by
-    /// ``ArcAgent`` (one store per agent instance).
-    public let todoStore: ToolDependency<TodoStore>
+    /// The session-keyed todo map `todo` reads and writes.
+    ///
+    /// One slot per **surface**, not per agent: the map holds every chat's
+    /// list, and the tool resolves the calling session's entry at call time
+    /// from ``SkillContext/sessionID``. A surface that serves many chats (the
+    /// web UI's shared registry) therefore keeps every chat's list, and a
+    /// per-turn `ArcAgent` cannot overwrite one by being constructed.
+    public let todoStores: ToolDependency<TodoStoreRegistry>
 
     /// The store `session_search` reads. Filled by the builder: the store is a
     /// constructor parameter, and a surface searches what its caller owns.
@@ -115,7 +125,7 @@ public struct ToolDependencies: Sendable {
 
     /// Create a bundle of empty slots.
     public init(
-        todoStore: ToolDependency<TodoStore> = ToolDependency(),
+        todoStores: ToolDependency<TodoStoreRegistry> = ToolDependency(),
         sessionStore: ToolDependency<any SessionStore> = ToolDependency(),
         delegationManager: ToolDependency<DelegationManager> = ToolDependency(),
         kanbanBoard: ToolDependency<any KanbanBoard> = ToolDependency(),
@@ -125,7 +135,7 @@ public struct ToolDependencies: Sendable {
         executeCodeTimeout: ToolDependency<Double> = ToolDependency(),
         cardDispatch: ToolDependency<@Sendable (String) async throws -> String> = ToolDependency()
     ) {
-        self.todoStore = todoStore
+        self.todoStores = todoStores
         self.sessionStore = sessionStore
         self.delegationManager = delegationManager
         self.kanbanBoard = kanbanBoard
