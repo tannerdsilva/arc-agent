@@ -144,4 +144,24 @@ struct EphemeralCardAgentTests {
     func normalAgentsKeepPersistence() throws {
         #expect(try makeConfig(ephemeral: false, tesseraConfigured: true).persistSessions == true)
     }
+
+    // Regression: the persistence gate used to demand `agentConfig.tessera`
+    // and answered `false` for every local-storage daemon. A local session
+    // then wrote nothing, so each turn restored an empty transcript and
+    // re-sent the whole system prompt plus one user line — the conversation
+    // lost its context *and* the provider's prefix cache could never hit
+    // (the prompt was identical every turn but carried no growing history).
+    @Test("a local-storage session persists: persistence is not gated on tessera")
+    func localStorageStillPersists() throws {
+        let config = try makeConfig(ephemeral: false, tesseraConfigured: false)
+        #expect(config.persistSessions == true,
+                "a file-backed daemon must keep its transcript like a tessera one")
+    }
+
+    @Test("a local-storage ephemeral session still refuses to persist")
+    func localStorageEphemeralStillRefuses() throws {
+        let config = try makeConfig(ephemeral: true, tesseraConfigured: false)
+        #expect(config.persistSessions == false,
+                "ephemeral is the only reason to skip persistence")
+    }
 }

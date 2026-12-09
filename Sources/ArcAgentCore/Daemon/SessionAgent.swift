@@ -99,7 +99,16 @@ public actor SessionAgent: Service {
             maxIterations: agentConfig.maxIterations ?? 25,
             toolLoopCap: agentConfig.toolLoopCap,
             maxTurnDuration: agentConfig.maxTurnDuration ?? 0,
-            persistSessions: ephemeral ? false : (agentConfig.tessera != nil ? agentConfig.persistSessions : false),
+            // Persistence is a property of the store, not of the backend's
+            // brand: a local (file) daemon must keep its transcript exactly
+            // like a Tessera one. The old gate demanded `agentConfig.tessera`
+            // and so wrote nothing when storage was local — every turn then
+            // restored an empty session and re-sent the whole system prompt
+            // plus one user line, which both loses conversation context and
+            // defeats the provider's prefix cache (a 34k-token prompt with
+            // zero cacheable history, every turn). Ephemeral sessions (a
+            // throwaway chat) are the only ones that must not persist.
+            persistSessions: ephemeral ? false : agentConfig.persistSessions,
             // Fresh-context cron runs: a recurring job's earlier runs stay in
             // the transcript (the job's chat) but never enter later contexts.
             restoreHistoryOnStart: !isCronSession,
