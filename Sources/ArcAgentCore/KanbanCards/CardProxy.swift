@@ -1,6 +1,10 @@
 import Foundation
 import Logging
 
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
 // ==========================================================================
 // CardProxy — CardStore-level forwarding to the daemon's HTTP API.
 //

@@ -3,6 +3,12 @@ import Foundation
 import Testing
 @testable import ArcAgentCore
 
+#if canImport(Darwin)
+import Darwin
+#else
+import Glibc
+#endif
+
 // MARK: - Agent powers lockdown
 
 extension ArcCoreTestRoot {
@@ -212,7 +218,8 @@ extension ArcCoreTestRoot {
             #expect(missing.contains("not found"))
         }
 
-        @Test("skill_manage patch reports a write it could not perform")
+        @Test("skill_manage patch reports a write it could not perform",
+              .enabled(if: geteuid() != 0))
         func patchSkillReportsWriteFailure() async throws {
             let (skills, _) = try await install()
             defer { restore() }

@@ -23,7 +23,8 @@ release binary.
 - Swift 6.4
   - macOS: `xcode-select --install`
   - Linux: install the Swift 6.4 toolchain from swift.org plus
-    `build-essential`
+    `build-essential`, `zip`, and `unzip` (the latter two back profile
+    distribution archives)
 
 ## Install the ARC Agent binary
 

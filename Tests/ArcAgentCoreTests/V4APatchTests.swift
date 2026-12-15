@@ -62,11 +62,11 @@ extension ArcCoreTestRoot {
         }
 
         @Test("tolerates CRLF patch bodies")
-        func crlfTolerated() {
+        func crlfTolerated() throws {
             let patch = "*** Begin Patch\r\n*** Update File: a.txt\r\n-old\r\n+new\r\n*** End Patch\r\n"
             let (ops, error) = V4APatch.parseV4APatch(patch)
             #expect(error == nil)
-            #expect(ops.count == 1)
+            try #require(ops.count == 1)
             #expect(ops[0].hunks[0].lines[0].content == "old")
         }
 

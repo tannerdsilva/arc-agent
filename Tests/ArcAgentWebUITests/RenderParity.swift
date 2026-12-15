@@ -24,8 +24,12 @@ import WebUI
 ///  - drops an empty `class=""` / `style=""` attribute
 ///  - decodes numeric character references in text (`&#9776;` == `☰`)
 ///  - sorts the attributes of every open tag
-///  - canonicalizes an absolute home directory (`/Users/<name>/…`, `/home/<name>/…`)
-///    to `<home>`, so a golden captured on one machine still compares on another
+///  - canonicalizes an absolute home directory (`/Users/<name>/…`, `/home/<name>/…`,
+///    `/root/…`) to `<home>/…`, so a golden captured on one machine still compares
+///    on another
+///  - canonicalizes localized wall-clock timestamps (`Nov 14, 4:13 PM`,
+///    `Jan 15, 02:00`, `22:13:20`, …) to `<time>`, so a golden captured in one
+///    timezone still compares in another
 ///
 /// the result is what "the same markup" means in this migration; anything the
 /// normalizer hides is a real difference the migration did not intend.
@@ -101,47 +105,141 @@ enum ParityNormalize {
             i = end
         }
 
-        return canonicalizeHome(out)
+        return canonicalizeTimes(canonicalizeHome(out))
     }
 
     /// replace a machine-specific home directory inside an absolute path with a
-    /// fixed token, on both sides of a comparison. a golden captured elsewhere
-    /// embeds that host's `/Users/<name>/…`, and the path is volatile in exactly
-    /// the way a timestamp is: left in place it turns every parity suite red on
-    /// any machine but the one that captured it, which reads as a real markup
-    /// difference and is not one.
+    /// fixed `<home>` token, on both sides of a comparison. a golden captured
+    /// elsewhere embeds that host's `/Users/<name>/…` or `/home/<name>/…` (or
+    /// Linux root's `/root/…`), and the path is volatile in exactly the way a
+    /// timestamp is: left in place it turns every parity suite red on any machine
+    /// but the one that captured it, which reads as a real markup difference and
+    /// is not one.
     private static func canonicalizeHome(_ s: String) -> String {
-        let roots = ["/Users/", "/home/"]
+        let chars = Array(s)
+        var out = ""
+        var i = 0
+        let stop: Set<Character> = ["/", "\"", "'", "<", ">", "&", ";", "\n", "\t", " "]
+        while i < chars.count {
+            if chars[i] == "/" {
+                if let root = ["/Users/", "/home/"].first(where: { hasPrefix(chars, i, $0) }) {
+                    var j = i + root.count
+                    let start = j
+                    while j < chars.count, !stop.contains(chars[j]) { j += 1 }
+                    if j > start {
+                        out += "<home>"
+                        i = j
+                        continue
+                    }
+                }
+                if hasPrefix(chars, i, "/root") {
+                    let next = i + 5
+                    // match the home itself, not a sibling like `/rooted`
+                    if next == chars.count || stop.contains(chars[next]) {
+                        out += "<home>"
+                        i = next
+                        continue
+                    }
+                }
+            }
+            out.append(chars[i])
+            i += 1
+        }
+        return out
+    }
+
+    /// replace timezone-dependent rendered timestamps with `<time>` on both
+    /// sides of a comparison. the formatters use the process's current timezone,
+    /// so `Nov 14, 4:13 PM` on a Pacific host is `Nov 14, 10:13 PM` on UTC; the
+    /// date can even cross midnight (`Nov 14, 23` vs `Nov 15, 23`). only known
+    /// rendered shapes are canonicalized, so an unrelated clock-like string
+    /// (an address:port, an epoch attribute) is left intact.
+    private static func canonicalizeTimes(_ s: String) -> String {
         let chars = Array(s)
         var out = ""
         var i = 0
         while i < chars.count {
-            var matched: String?
-            if chars[i] == "/" {
-                for root in roots where i + root.count <= chars.count {
-                    if String(chars[i..<(i + root.count)]) == root {
-                        matched = root
-                        break
-                    }
-                }
-            }
-            guard let root = matched else {
-                out.append(chars[i])
-                i += 1
+            if let end = monthTimeEnd(chars, i) {
+                out += "<time>"
+                i = end
                 continue
             }
-            out += root
-            i += root.count
-            // the user segment ends at the next path separator, or at a character
-            // that terminates a path in text (markup, a quote, an entity, space)
-            var segment = ""
-            while i < chars.count, !"/\"'<>&;\n\t ".contains(chars[i]) {
-                segment.append(chars[i])
-                i += 1
+            if let end = clockTimeEnd(chars, i) {
+                out += "<time>"
+                i = end
+                continue
             }
-            if !segment.isEmpty { out += "<home>" }
+            out.append(chars[i])
+            i += 1
         }
         return out
+    }
+
+    private static let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                 "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+    private static func isDigit(_ c: Character) -> Bool { c >= "0" && c <= "9" }
+
+    private static func isAlnum(_ c: Character) -> Bool {
+        isDigit(c) || (c >= "A" && c <= "Z") || (c >= "a" && c <= "z")
+    }
+
+    /// end of a digits run if its length is in `min...max`, else nil.
+    private static func digitsEnd(_ chars: [Character], _ start: Int, _ min: Int, _ max: Int) -> Int? {
+        var j = start
+        while j < chars.count, isDigit(chars[j]), j - start < max { j += 1 }
+        return j - start >= min ? j : nil
+    }
+
+    /// matches `Nov 14, 4:13 PM`, `Jan 15, 02:00`, `Nov 14, 16:15`, `Nov 14, 23`.
+    private static func monthTimeEnd(_ chars: [Character], _ start: Int) -> Int? {
+        guard let month = months.first(where: { hasPrefix(chars, start, $0) }) else { return nil }
+        var j = start + month.count
+        guard j < chars.count, chars[j] == " " else { return nil }
+        j += 1
+        guard let dayEnd = digitsEnd(chars, j, 1, 2), dayEnd < chars.count, chars[dayEnd] == "," else { return nil }
+        j = dayEnd + 1
+        guard j < chars.count, chars[j] == " " else { return nil }
+        j += 1
+        guard let firstEnd = digitsEnd(chars, j, 1, 2) else { return nil }
+        j = firstEnd
+        if j < chars.count, chars[j] == ":" {
+            j += 1
+            guard let minuteEnd = digitsEnd(chars, j, 2, 2) else { return nil }
+            j = minuteEnd
+            if j < chars.count, chars[j] == ":" {
+                j += 1
+                guard let secondEnd = digitsEnd(chars, j, 2, 2) else { return nil }
+                j = secondEnd
+            }
+            if j + 2 < chars.count, chars[j] == " ",
+               hasPrefix(chars, j + 1, "AM") || hasPrefix(chars, j + 1, "PM") {
+                j += 3
+            }
+        }
+        guard j == chars.count || !isAlnum(chars[j]) else { return nil }
+        return j
+    }
+
+    /// matches a standalone `HH:mm:ss` log timestamp.
+    private static func clockTimeEnd(_ chars: [Character], _ start: Int) -> Int? {
+        guard let hourEnd = digitsEnd(chars, start, 2, 2),
+              hourEnd < chars.count, chars[hourEnd] == ":" else { return nil }
+        var j = hourEnd + 1
+        guard let minuteEnd = digitsEnd(chars, j, 2, 2),
+              minuteEnd < chars.count, chars[minuteEnd] == ":" else { return nil }
+        j = minuteEnd + 1
+        guard let secondEnd = digitsEnd(chars, j, 2, 2) else { return nil }
+        if start > 0, isDigit(chars[start - 1]) { return nil }
+        if secondEnd < chars.count, isDigit(chars[secondEnd]) { return nil }
+        return secondEnd
+    }
+
+    private static func hasPrefix(_ chars: [Character], _ i: Int, _ prefix: String) -> Bool {
+        let p = Array(prefix)
+        guard i + p.count <= chars.count else { return false }
+        for k in 0..<p.count where chars[i + k] != p[k] { return false }
+        return true
     }
 
     // MARK: scanning
@@ -705,7 +803,19 @@ extension ArcWebUITestRoot {
 	        #expect(ParityNormalize.normalize("<pre>  a   b\n</pre>") == "<pre>  a   b\n</pre>")
 	        // code content is literal
 	        #expect(ParityNormalize.normalize("<code>x  y</code>") == "<code>x  y</code>")
-	    }
+	        // home directories canonicalize to one token on every platform
+	        #expect(ParityNormalize.normalize("/Users/alice/workspace") == "<home>/workspace")
+	        #expect(ParityNormalize.normalize("/home/alice/workspace") == "<home>/workspace")
+	        #expect(ParityNormalize.normalize("/root/workspace") == "<home>/workspace")
+	        // rendered timestamps canonicalize so timezone does not decide parity
+	        #expect(ParityNormalize.normalize("Nov 14, 4:13 PM") == "<time>")
+	        #expect(ParityNormalize.normalize("Nov 14, 10:13 PM") == "<time>")
+	        #expect(ParityNormalize.normalize("Jan 15, 02:00") == "<time>")
+	        #expect(ParityNormalize.normalize("Nov 14, 23") == "<time>")
+	        #expect(ParityNormalize.normalize("16:13:20") == "<time>")
+	        // a clock-like address:port is not a timestamp
+	        #expect(ParityNormalize.normalize("10.0.0.5:51921") == "10.0.0.5:51921")
+	        }
 
 	    @Test("shell default matches golden")
 	    func shellDefaultMatchesGolden() async {

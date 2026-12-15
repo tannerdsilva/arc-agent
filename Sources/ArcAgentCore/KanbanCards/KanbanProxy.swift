@@ -1,5 +1,9 @@
 import Foundation
 
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
 // ==========================================================================
 // KanbanProxy — the worker→daemon card-write proxy.
 //

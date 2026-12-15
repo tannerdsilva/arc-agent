@@ -1,6 +1,12 @@
 import Foundation
 import Testing
 
+#if canImport(Darwin)
+import Darwin
+#else
+import Glibc
+#endif
+
 @testable import ArcAgentCore
 
 extension ArcCoreTestRoot {
@@ -42,12 +48,11 @@ extension ArcCoreTestRoot {
             #expect(onDisk?.title == "original", "the first instance's task must survive")
         }
 
-        @Test("a delete that cannot remove the file throws instead of claiming success")
+        // Removing a directory entry needs write permission on the directory;
+        // root ignores the mode bits, so skip there rather than assert a lie.
+        @Test("a delete that cannot remove the file throws instead of claiming success",
+              .enabled(if: geteuid() != 0))
         func failedDeleteThrows() async throws {
-            // Removing a directory entry needs write permission on the directory;
-            // root ignores the mode bits, so skip there rather than assert a lie.
-            try #require(geteuid() != 0, "mode bits do not bind root")
-
             let dir = try tempBoardDirectory()
             let board = FileKanbanBoard(directory: dir)
             let task = KanbanTask(title: "sticky", body: "")

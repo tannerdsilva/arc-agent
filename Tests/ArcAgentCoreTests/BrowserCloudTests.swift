@@ -1,5 +1,10 @@
 import Foundation
 import Testing
+#if canImport(Darwin)
+import Darwin
+#else
+import Glibc
+#endif
 @testable import ArcAgentCore
 
 // MARK: - Browser cloud providers (reference `plugins/browser/<name>/provider.py`)
@@ -24,6 +29,7 @@ extension ArcCoreTestRoot {
         func referenceEndpoints() async throws {
             // Mock server recording requests.
             let mock = try MockBrowserServer()
+            defer { mock.stop() }
             let logURL = mock.logURL
             setenv("BROWSERBASE_BASE_URL", mock.baseURL, 1)
             setenv("BROWSERBASE_API_KEY", "bb-key", 1)
@@ -133,7 +139,19 @@ final class MockBrowserServer {
         }
     }
 
+    func stop() {
+        guard let p = process else { return }
+        process = nil
+        p.terminate()
+        // On Linux the child can inherit a blocked signal mask from the test
+        // runner, so SIGTERM stays pending; SIGKILL cannot be blocked.
+        if p.isRunning {
+            kill(p.processIdentifier, SIGKILL)
+        }
+        p.waitUntilExit()
+    }
+
     deinit {
-        process?.terminate()
+        stop()
     }
 }

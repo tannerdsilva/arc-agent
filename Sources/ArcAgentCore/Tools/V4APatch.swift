@@ -36,11 +36,24 @@ enum V4APatch {
     // MARK: - Parse
 
     static func parseV4APatch(_ patchContent: String) -> (operations: [V4APatchOperation], error: String?) {
-        // Tolerate CRLF patch bodies: strip a trailing \r from every line so
-        // markers match and hunk content stays clean.
-        let lines = patchContent.components(separatedBy: "\n").map { line -> String in
-            line.hasSuffix("\r") ? String(line.dropLast()) : line
+        // Tolerate CRLF patch bodies: split on the newline scalar and strip a
+        // trailing \r from every line so markers match and hunk content stays
+        // clean. A scalar split is required for portability: on Linux a CRLF
+        // pair is one grapheme cluster, so `components(separatedBy: "\n")`
+        // never sees the \n inside it and returns the whole body as one line.
+        var lines: [String] = []
+        var line = ""
+        for scalar in patchContent.unicodeScalars {
+            if scalar == "\n" {
+                if line.hasSuffix("\r") { line.removeLast() }
+                lines.append(line)
+                line = ""
+            } else {
+                line.unicodeScalars.append(scalar)
+            }
         }
+        if line.hasSuffix("\r") { line.removeLast() }
+        lines.append(line)
         var operations: [V4APatchOperation] = []
 
         func isBegin(_ l: String) -> Bool { matches(l, "***", "Begin", "Patch") }

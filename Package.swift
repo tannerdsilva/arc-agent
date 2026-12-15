@@ -302,6 +302,8 @@ let package = Package(
                 // the seal's diagnostic is a swift-log `.error` line; the test
                 // captures it through a handler to assert the refusal is loud.
                 .product(name: "Logging", package: "swift-log"),
+                // the sheet-stamp test hashes through swift-crypto so it compiles on linux too.
+                .product(name: "Crypto", package: "swift-crypto"),
             ],
             resources: [
                 // the palette pins: the values the painted sheet must still hold, extracted

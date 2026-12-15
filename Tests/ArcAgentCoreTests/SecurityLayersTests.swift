@@ -155,11 +155,12 @@ struct SoftLayerTests {
     @Test("verification-artifact cleanup is exempt")
     func artifactExemption() {
         let tmp = ShellLexer.realTemporaryDirectory()
+        let other = tmp == "/tmp" ? "/var/tmp" : "/tmp"
         #expect(hit("rm -f \(tmp)/arc-verify-abc123.log") == nil)
         #expect(hit("rm -f \(tmp)/arc-ad-hoc-check.sh") == nil)
         // Wrong name or location is still flagged.
         #expect(hit("rm -f \(tmp)/important.txt") != nil)
-        #expect(hit("rm -f /tmp/arc-verify-abc123.log") != nil, "wrong TMPDIR is not exempt")
+        #expect(hit("rm -f \(other)/arc-verify-abc123.log") != nil, "wrong TMPDIR is not exempt")
         #expect(hit("rm -rf \(tmp)/arc-verify-abc123.log") != nil, "not a bare rm -f")
     }
 
